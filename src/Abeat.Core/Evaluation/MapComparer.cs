@@ -32,6 +32,9 @@ public sealed record Comparison
     /// <summary>How much of each map is made of the streak vocabulary (null without a style prior).</summary>
     public StreakReport? HumanStreaks { get; init; }
     public StreakReport? GeneratedStreaks { get; init; }
+    /// <summary>Per-bar density against energy (null without an analysis).</summary>
+    public DensityReport? HumanDensity { get; init; }
+    public DensityReport? GeneratedDensity { get; init; }
 
     public override string ToString() =>
         $"{Difficulty,-10} F1 {F1,4:0.00} (P {Precision:0.00} R {Recall:0.00}, offset {OffsetMs,4:0} ms)  " +
@@ -40,7 +43,8 @@ public sealed record Comparison
         $"strain {GeneratedMovement.StrainP90:0.0}/{HumanMovement.StrainP90:0.0}  travel {GeneratedMovement.TravelMean:0.00}/{HumanMovement.TravelMean:0.00}  " +
         $"angle {GeneratedMovement.AngleMean:0}/{HumanMovement.AngleMean:0}°" +
         (GeneratedRepetition is { } gr && HumanRepetition is { } hr ? $"  repeat {gr.Same:P0}/{hr.Same:P0} (aligned {gr.Aligned:P0}/{hr.Aligned:P0})" : "") +
-        (GeneratedStreaks is { } gs && HumanStreaks is { } hs ? $"  streak4 {gs.Known4:P0}/{hs.Known4:P0}  long {gs.Long:P0}/{hs.Long:P0}  pair4 {gs.Pair4:P0}/{hs.Pair4:P0}" : "");
+        (GeneratedStreaks is { } gs && HumanStreaks is { } hs ? $"  streak4 {gs.Known4:P0}/{hs.Known4:P0}  long {gs.Long:P0}/{hs.Long:P0}  pair4 {gs.Pair4:P0}/{hs.Pair4:P0}" : "") +
+        (GeneratedDensity is { } gd && HumanDensity is { } hd ? $"  sparse {gd.Sparse:P0}/{hd.Sparse:P0}  quiet {gd.QuietRatio:0.00}/{hd.QuietRatio:0.00}" : "");
 }
 
 public static class MapComparer
@@ -78,6 +82,8 @@ public static class MapComparer
             GeneratedRepetition = analysis is null ? null : RepetitionAnalyzer.Analyze(generated, analysis),
             HumanStreaks = StreakAnalyzer.Analyze(human, humanBpm),
             GeneratedStreaks = StreakAnalyzer.Analyze(generated, generatedBpm),
+            HumanDensity = analysis is null ? null : DensityAnalyzer.Analyze(human, analysis, b => humanBpm.BeatToSeconds(b) + generatedPadSec),
+            GeneratedDensity = analysis is null ? null : DensityAnalyzer.Analyze(generated, analysis, generatedBpm.BeatToSeconds),
         };
     }
 

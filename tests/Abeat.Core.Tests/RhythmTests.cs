@@ -93,6 +93,36 @@ public class RhythmTests
     }
 
 
+    /// <summary>Calm parts rest: with only faint sounds left in a stretch the selector leaves it nearly empty
+    /// instead of filling it to the density target with weak onsets and the pulse; loud parts keep their notes.</summary>
+    [Fact]
+    public void CalmStretchesRest()
+    {
+        var a = TestSongs.Fake();
+        // a breakdown inside the loud part: beats 120-152 keep only the faint ghost hats and get a little quieter
+        double spb = 60 / a.Tempo.Bpm;
+        foreach (var layer in a.Layers.Values) layer.RemoveAll(o => o.T / spb is >= 120 and < 152 && o.S > 0.3);
+        for (int i = (int)(120 * spb); i < 152 * spb; i++) a.Energy.Values[i] = 0.5;
+        var p = DifficultyProfile.Default(DifficultyName.Expert);
+        int In(GeneratorSettings s, double from, double to) => RhythmSelector.Select(a, p, s).Count(e => e.GridBeat >= from && e.GridBeat < to);
+        int filled = In(new GeneratorSettings { Calm = 0 }, 124, 148), rested = In(new GeneratorSettings(), 124, 148);
+        Assert.True(rested < filled / 2, $"calm stretch: {filled} notes without rests, {rested} with");
+        int loud0 = In(new GeneratorSettings { Calm = 0 }, 160, 196), loud = In(new GeneratorSettings(), 160, 196);
+        Assert.True(loud >= 0.9 * loud0, $"loud part: {loud0} -> {loud}");
+    }
+
+    /// <summary>Melody focus moves notes from drum hits onto the melody line.</summary>
+    [Fact]
+    public void MelodyFocusFollowsTheTune()
+    {
+        var a = TestSongs.Fake();
+        double spb = 60 / a.Tempo.Bpm;
+        a.Layers["mid"] = [.. Enumerable.Range(2, 98).Select(i => new Onset { T = (2 * i + 0.5) * spb, S = 0.5, Br = 0.2 + 0.1 * (i % 5) })];
+        var p = DifficultyProfile.Default(DifficultyName.Normal);
+        int Melody(double f) => RhythmSelector.Select(a, p, new GeneratorSettings { MelodyFocus = f, Calm = 0 }).Count(e => e.Melody);
+        Assert.True(Melody(1) > Melody(0), $"melody notes {Melody(0)} -> {Melody(1)}");
+    }
+
     [Fact]
     public void DenserSettingGivesMoreNotes()
     {

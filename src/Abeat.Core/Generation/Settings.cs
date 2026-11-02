@@ -189,6 +189,14 @@ public sealed record GeneratorSettings : IJsonOnDeserialized
     /// notes for them (up to the difficulty's max NPS). Lower values let strong music win over taps;
     /// 0 ignores the taps.</summary>
     public double TapPriority { get; init; } = 1.0;
+    /// <summary>Rests in calm parts: a note needs a sound at least this share as clear as the song's typical
+    /// note (the score of the slot ranked at the song's expected note count), whatever its bar's density
+    /// target, and bars only get pulse fill when they are loud. Human maps leave calm stretches nearly
+    /// empty instead of keeping the note rate. 0 = fill every bar to its target as before.</summary>
+    public double Calm { get; init; } = 0.5;
+    /// <summary>Melody and vocals lead: slots on the lead melody line (the "melody" layer, or a pitched
+    /// layer without one) score this much more, so notes follow the tune rather than the drums.</summary>
+    public double MelodyFocus { get; init; } = 0.5;
     /// <summary>Weight of drum-stem hits by kind (kick "k", snare "s", hat/cymbal "h") on top of the
     /// drums layer weight.</summary>
     public Dictionary<string, double> DrumWeights { get; init; } = new() { ["k"] = 1.0, ["s"] = 1.0, ["h"] = 0.6 };

@@ -1,5 +1,13 @@
 # Release notes
 
+## v0.3.5 — 2026-11-02
+
+- **Calm parts rest**: abeat no longer keeps the note rate through calm stretches. A note needs a sound about as clear as the song's typical note, and the beat fill that padded quiet bars only runs in loud ones, so pads, held vocals and breakdowns get few or no notes, as in human maps. On 32 songs (taps off) about 8 % of bars are now nearly empty (human maps 7 %, before 4 %); timing match with human maps 0.647 -> 0.644 together with melody focus. New setting **calm** (default 0.5, 0 = the old behaviour).
+- **Melody focus**: notes on the melody or vocal line rank above drum hits of the same strength, so the map follows the tune where there is one. New setting **melody focus** (default 0.5, 0 = off).
+- Hand roles even out when one hand would lead most of a song (a long loud part next to sparse calm ones): the other hand also takes the half-bar beats there.
+- **Re-analyze folders** (Songs page, *Re-analyze…*): tick folders and queue their songs for a re-analysis with stems, sung notes and the lead melody line, skipping songs that already have it; the ticks are remembered, so a batch is one click to start overnight. The 89 curated BeatSaver maps are now in their own **Curated** folder.
+- `abeat bench` shows how density follows the song (empty / sparse bars, quiet-to-loud density, notes on the melody) and writes every bar with `--bars`.
+
 ## v0.3.4 — 2026-10-22
 
 - **Tap latency up to +300 ms** (was +160): taps recorded through Bluetooth headphones come ~220 ms late, past the next sixteenth, so the aligner took the wrong grid line and every tap landed one sixteenth late on a drum hit. On Deep Down (vocal taps) the run aligned at -5 ms; it now aligns at +220 ms, matching where the vocal stem's syllables start. Heavy Weight (+60 before) is +220 too; the wired runs of Lighter, Everlasting and Bangaranga keep their latencies. Regenerate tapped songs to pick it up.

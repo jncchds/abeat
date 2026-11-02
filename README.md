@@ -69,7 +69,8 @@ so the web app can open maps in it from the same server (the container fetches i
 ArcViewer button uses the public site.
 
 **Folders**: the Songs page shows folders first, then songs that are in no folder; folders nest two levels.
-Drag a song onto a folder or a breadcrumb, or pick its folder on the song page. Deleting a folder keeps its songs. The filter searches all folders and lists matching folders and songs.
+Drag a song onto a folder or a breadcrumb, or pick its folder on the song page. Deleting a folder keeps its songs. The filter searches all folders and lists matching folders and songs. *Re-analyze…* queues the songs of the folders you tick (remembered for next time) for a re-analysis with stems,
+sung notes and the lead melody line, skipping songs that already have one: a batch to leave running overnight.
 
 **Playlists**: add versions from a song page ("＋ playlist"), then download the playlist zip and import
 it in BSManager (Maps → Import; the `.bplist` inside goes to Playlists → Import). BSManager's one-click
@@ -108,7 +109,10 @@ angle leans and the melody lights. The timeline shows it tinted by the stem carr
 
 **Rhythm selection** (`RhythmSelector`): onsets are grouped into 1/12-beat grid slots (sixteenths, and
 triplets only for songs with a triplet feel), scored by layer weight × strength × metric position ×
-energy, and picked bar by bar to hit a notes-per-second target that follows section energy. Notes are
+energy, and picked bar by bar to hit a notes-per-second target that follows section energy. Calm parts
+rest (*calm*): a note needs a sound about as clear as the song's typical note, so pads, held vocals and
+breakdowns get few or no notes, as in human maps, instead of keeping the note rate. Notes on the melody or
+vocal line rank higher than drum hits of the same strength (*melody focus*), so the map follows the tune. Notes are
 not snapped: each lands at the detected time of its sound (corrected for the stem's detection lag). Strong,
 isolated hits become doubles, spread over the sections (calm parts get nearly as many as loud ones, as in curated maps). Before a drop the map pauses for a beat or two and lands on a double.
 **Taps**: tap along with the song (*Tap beats*, two runs) to mark where you want notes; each run's latency is

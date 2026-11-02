@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createFolder, deleteFolder, errorText, moveFolder, renameFolder, setSongFolder, type Folder, type SongMeta } from '../api'
 import { byActivity, folderPath, useSongs } from '../hooks/useSongs'
+import ReanalyzeFolders from '../components/ReanalyzeFolders'
 
 const when = (iso?: string | null) => iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''
 
@@ -52,6 +53,7 @@ export default function SongsPage() {
     const name = current && prompt('Folder name', current.name)
     if (current && name) run(() => renameFolder(current.id, name))
   }
+  const [reanalyzeOpen, setReanalyzeOpen] = useState(false)
   const remove = () => {
     if (!current || !confirm(`Delete the folder “${current.name}”? Its songs and folders move up to ${parent ? `“${parent.name}”` : 'the top level'}.`)) return
     run(async () => { await deleteFolder(current.id); open(parent) })
@@ -107,11 +109,15 @@ export default function SongsPage() {
               .map(f => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         )}
+        <button className={`btn-secondary${reanalyzeOpen ? ' active' : ''}`} onClick={() => setReanalyzeOpen(o => !o)}
+          title="Re-analyze the songs of chosen folders that have no melody line yet (stems, sung notes, lead melody), e.g. overnight">🎼 Re-analyze…</button>
         {current && <button className="delete-btn" onClick={remove} title="Delete this folder (keeps its songs)">Delete folder</button>}
         <button className="btn" onClick={() => navigate('/')}>➕ Add song</button>
       </div>
 
       {error && <p className="error-text">{error}</p>}
+      {reanalyzeOpen && <ReanalyzeFolders folders={folders} songs={songs} current={current?.id ?? null}
+        onDone={refresh} onClose={() => setReanalyzeOpen(false)} />}
 
       <div className="song-list">
         {subfolders.map(f => (

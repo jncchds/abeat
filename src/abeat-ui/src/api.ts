@@ -167,6 +167,10 @@ export interface GeneratorSettings {
   layerWeights: Record<string, number>
   /** How strongly tapped moments claim notes (1: before any untapped sound; 0: taps ignored). */
   tapPriority?: number
+  /** Rests in calm parts: how clear a sound must be (vs the song's typical note) to get a note; 0 = keep the note rate. */
+  calm?: number
+  /** Extra rank for notes on the melody / vocal line. */
+  melodyFocus?: number
   lights: boolean
   walls: boolean
   dodgeWalls: boolean
@@ -242,6 +246,10 @@ export const createFolder = (name: string, parentId: string | null) => http.post
 export const renameFolder = (id: string, name: string) => http.patch<Folder>(`/folders/${id}`, { name })
 export const moveFolder = (id: string, parentId: string | null) => http.patch<Folder>(`/folders/${id}`, { parentId })
 export const deleteFolder = (id: string) => http.delete(`/folders/${id}`)
+/** Queues the folders' songs (and their sub-folders') for re-analysis with stems and sung notes, so each gets
+ * the lead melody line; only songs without one unless `all`. */
+export const reanalyzeFolders = (folderIds: string[], all = false) =>
+  http.post<{ queued: number; skipped: number }>('/folders/reanalyze', { folderIds, all })
 export const setSongFolder = (id: string, folderId: string | null) => http.put<SongMeta>(`/songs/${id}/folder`, { folderId })
 export const getSong = (id: string) => http.get<{ meta: SongMeta; log: string[]; customCover?: boolean }>(`/songs/${id}`)
 export const deleteSong = (id: string) => http.delete(`/songs/${id}`)

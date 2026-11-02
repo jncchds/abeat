@@ -87,6 +87,10 @@ export default function SettingsPanel({ settings: s, defaults, profiles, environ
         <legend>General</legend>
         <Slider name="density" value={s.density} min={0.3} max={2} step={0.05} onCommit={v => set({ density: v })}
           hint={hintText(GENERAL_HINTS.density, defaults?.density)} />
+        <Slider name="calm" value={s.calm ?? 0.5} min={0} max={1} step={0.05} onCommit={v => set({ calm: v })}
+          hint={hintText(GENERAL_HINTS.calm, defaults?.calm ?? 0.5)} />
+        <Slider name="melody focus" value={s.melodyFocus ?? 0.5} min={0} max={1.5} step={0.05} onCommit={v => set({ melodyFocus: v })}
+          hint={hintText(GENERAL_HINTS.melodyFocus, defaults?.melodyFocus ?? 0.5)} />
         <Slider name="seed" value={s.seed} min={1} max={100} step={1} onCommit={v => set({ seed: v })}
           hint={hintText(GENERAL_HINTS.seed, defaults?.seed)} />
         <Slider name="beam width" value={s.beamWidth} min={8} max={256} step={8} onCommit={v => set({ beamWidth: v })}

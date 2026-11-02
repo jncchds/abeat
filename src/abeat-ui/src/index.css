@@ -710,3 +710,8 @@ button.delete-btn:hover { box-shadow: var(--glow-red); }
 .youtube-signin p { margin: 0; color: var(--text-muted); }
 .youtube-signin a { color: var(--accent); }
 .youtube-signin-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* Re-analyze folders: top-level folders with their sub-folders indented */
+.reanalyze-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 0.6rem 1rem; margin: 0.6rem 0; }
+.reanalyze-folders .inline-check { display: flex; gap: 0.4rem; align-items: center; }
+.reanalyze-sub { margin-left: 1.4rem; display: grid; gap: 0.15rem; }

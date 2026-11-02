@@ -284,6 +284,22 @@ public sealed class SongStore
         return analysisCache[id] = loaded;
     }
 
+    /// <summary>The song's analysis has a lead melody line (stems + pitch model), without loading the whole analysis.</summary>
+    public bool HasMelody(string id)
+    {
+        if (analysisCache.TryGetValue(id, out var a)) return a.Melody is { Segments.Count: > 0 };
+        string file = Path.Combine(WorkDir(id), "analysis.json");
+        if (!File.Exists(file)) return false;
+        try
+        {
+            using var stream = File.OpenRead(file);
+            using var doc = JsonDocument.Parse(stream);
+            return doc.RootElement.TryGetProperty("melody", out var m) && m.ValueKind == JsonValueKind.Object
+                && m.TryGetProperty("segments", out var seg) && seg.GetArrayLength() > 0;
+        }
+        catch (JsonException) { return false; }
+    }
+
     static readonly string[] CoverNames = ["cover.jpg", "cover.png"];
 
     /// <summary>The cover uploaded for the song (replacing the downloaded / extracted one), if any.</summary>

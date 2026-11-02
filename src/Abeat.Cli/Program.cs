@@ -47,7 +47,8 @@ usage:
   abeat fetch-maps --playlist <id|url> [-o dir]                         the (mod-free) maps of a BeatSaver playlist
   abeat fetch-maps --map <key|url> [-o dir]                             one BeatSaver map
   abeat compare <map.zip|folder> [--settings f]  re-map the map's own song and compare with the human map
-  abeat bench [dir] [--settings f] [--limit n] [--csv f]compare every map zip in dir (default work/beatsaver) or every song with
+  abeat bench [dir] [--settings f] [--limit n] [--csv f] [--bars f]
+                                               compare every map zip in dir (default work/beatsaver) or every song with
                                                a human map in a web song store (data/songs), write bench.csv
   abeat movement [map | dir] [--csv f] [--write-prior f]   hand movement per difficulty: swing angle changes, saber-tip
                                                travel and strain between consecutive swings; a dir of maps
@@ -344,7 +345,7 @@ static async Task<int> Bench(Options o)
     if (rows.Count == 0) return 1;
 
     Console.WriteLine();
-    Console.WriteLine($"{"difficulty",-11} {"n",3} {"F1",5} {"P",5} {"R",5} {"offset",7} {"nps gen/hum",12} {"flow gen/hum",13} {"resets g/h",11} {"dirΔ",5} {"posΔ",5} {"strain g/h",11} {"travel g/h",11} {"angle g/h",10} {"sharp g/h",10} {"above g/h",10} {"repeat g/h",10} {"strk4 g/h",10} {"long g/h",10} {"pair4 g/h",10}");
+    Console.WriteLine($"{"difficulty",-11} {"n",3} {"F1",5} {"P",5} {"R",5} {"offset",7} {"nps gen/hum",12} {"flow gen/hum",13} {"resets g/h",11} {"dirΔ",5} {"posΔ",5} {"strain g/h",11} {"travel g/h",11} {"angle g/h",10} {"sharp g/h",10} {"above g/h",10} {"repeat g/h",10} {"strk4 g/h",10} {"long g/h",10} {"pair4 g/h",10} {"empty g/h",10} {"sparse g/h",10} {"quiet g/h",10} {"melody g/h",10}");
     foreach (var g in rows.GroupBy(r => r.c.Difficulty).OrderBy(g => g.Key).Append(rows.GroupBy(_ => (DifficultyName)99).First()))
     {
         var c = g.Select(r => r.c).ToList();
@@ -361,7 +362,11 @@ static async Task<int> Bench(Options o)
             $"{c.Average(x => x.GeneratedRepetition?.Same ?? 0),4:P0}/{c.Average(x => x.HumanRepetition?.Same ?? 0),-5:P0} " +
             $"{c.Average(x => x.GeneratedStreaks?.Known4 ?? 0),4:P0}/{c.Average(x => x.HumanStreaks?.Known4 ?? 0),-5:P0} " +
             $"{c.Average(x => x.GeneratedStreaks?.Long ?? 0),4:P0}/{c.Average(x => x.HumanStreaks?.Long ?? 0),-5:P0} " +
-            $"{c.Average(x => x.GeneratedStreaks?.Pair4 ?? 0),4:P0}/{c.Average(x => x.HumanStreaks?.Pair4 ?? 0),-5:P0}");
+            $"{c.Average(x => x.GeneratedStreaks?.Pair4 ?? 0),4:P0}/{c.Average(x => x.HumanStreaks?.Pair4 ?? 0),-5:P0} " +
+            $"{c.Average(x => x.GeneratedDensity?.Empty ?? 0),4:P0}/{c.Average(x => x.HumanDensity?.Empty ?? 0),-5:P0} " +
+            $"{c.Average(x => x.GeneratedDensity?.Sparse ?? 0),4:P0}/{c.Average(x => x.HumanDensity?.Sparse ?? 0),-5:P0} " +
+            $"{c.Average(x => x.GeneratedDensity?.QuietRatio ?? 0),4:0.00}/{c.Average(x => x.HumanDensity?.QuietRatio ?? 0),-5:0.00} " +
+            $"{MeanOf(c.Select(x => x.GeneratedDensity?.OnMelody)),4:P0}/{MeanOf(c.Select(x => x.HumanDensity?.OnMelody)),-5:P0}");
     }
     var csv = o.Get("csv") ?? Path.Combine(dir, "bench.csv");
     File.WriteAllLines(csv, rows.Select(r => string.Join(',', r.map, r.c.Difficulty, r.humanBpm, r.c.F1.ToString("0.000"), r.c.Precision.ToString("0.000"),
@@ -370,11 +375,24 @@ static async Task<int> Bench(Options o)
         r.c.DirectionDistance.ToString("0.000"), r.c.PositionDistance.ToString("0.000"),
         r.c.GeneratedMovement.StrainP90.ToString("0.00"), r.c.HumanMovement.StrainP90.ToString("0.00"),
         r.c.GeneratedMovement.TravelMean.ToString("0.000"), r.c.HumanMovement.TravelMean.ToString("0.000"),
-        r.c.GeneratedMovement.AngleMean.ToString("0.0"), r.c.HumanMovement.AngleMean.ToString("0.0")))
-        .Prepend("map,difficulty,human_bpm,f1,precision,recall,offset_ms,gen_nps,human_nps,gen_flow,human_flow,gen_resets,human_resets,dir_dist,pos_dist,gen_strain,human_strain,gen_travel,human_travel,gen_angle,human_angle"));
+        r.c.GeneratedMovement.AngleMean.ToString("0.0"), r.c.HumanMovement.AngleMean.ToString("0.0"),
+        (r.c.GeneratedDensity?.OnMelody ?? double.NaN).ToString("0.000"), (r.c.HumanDensity?.OnMelody ?? double.NaN).ToString("0.000")))
+        .Prepend("map,difficulty,human_bpm,f1,precision,recall,offset_ms,gen_nps,human_nps,gen_flow,human_flow,gen_resets,human_resets,dir_dist,pos_dist,gen_strain,human_strain,gen_travel,human_travel,gen_angle,human_angle,gen_on_melody,human_on_melody"));
     Console.WriteLine($"\nper-map rows: {Path.GetFullPath(csv)}");
+    if (o.Get("bars") is { } barsCsv)
+    {
+        // every analysis bar of both maps: how density follows energy (DensityAnalyzer)
+        static IEnumerable<string> Bars(string map, Comparison c, string who, DensityReport? d) => (d?.Bars ?? []).Select((b, i) =>
+            string.Join(',', map, c.Difficulty, who, i, b.Start.ToString("0.00"), b.LocalEnergy.ToString("0.000"), b.SectionEnergy.ToString("0.000"), b.Moments, b.Nps.ToString("0.00")));
+        File.WriteAllLines(barsCsv, rows.SelectMany(r => Bars(r.map, r.c, "human", r.c.HumanDensity).Concat(Bars(r.map, r.c, "gen", r.c.GeneratedDensity)))
+            .Prepend("map,difficulty,who,bar,start,local_energy,section_energy,moments,nps"));
+        Console.WriteLine($"per-bar density: {Path.GetFullPath(barsCsv)}");
+    }
     return 0;
 }
+
+/// <summary>Mean of the defined values (NaN / null skipped), NaN when none.</summary>
+static double MeanOf(IEnumerable<double?> xs) => xs.Where(x => x is { } v && !double.IsNaN(v)).Select(x => x!.Value).DefaultIfEmpty(double.NaN).Average();
 
 static int Movement(Options o)
 {

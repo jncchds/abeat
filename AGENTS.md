@@ -132,6 +132,23 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    four-on-the-floor kicks, a flatter energy->density curve, basic-pitch notes for Everlasting's other
    stem. A best-layer-per-section oracle reaches only tap F1 0.76 / 0.63 (generated 0.73 / 0.68), so
    per-section lead-layer switching has little headroom; the rest is the tapper's choice and timing.
+   Calm parts rest (`GeneratorSettings.Calm`, default 0.5): a candidate needs a score >= Calm x the song's
+   typical note (the slot ranked at the expected note count, BaseNps x Density x 0.8 x span / (1 +
+   DoubleRate)), whatever its bar's target; pulse fill needs local energy >= 0.35 + 0.6 x Calm; a bar that
+   is short because of the gate donates no carry. `DensityAnalyzer` (bench "empty / sparse / quiet g/h",
+   `--bars` per-bar CSV): human density follows loudness only loosely (corr 0.38 vs ours 0.78 over 1160
+   difficulties, quiet-quarter / loud-quarter ratio 0.73 vs 0.59) and humans leave bars near-empty (< 0.3 of
+   the map's median bar) mostly at mid energy: 13 % of bars at energy 0.3-0.7 vs ours 4 %; such bars have
+   fewer clear drum / vocal / bass onsets, i.e. they are calm because little happens, not because they are
+   quiet. 32 stem songs (taps off), Calm 0 / 0.3 / 0.5 / 0.7: near-empty bars 4.1 / 5.1 / 7.8 / 10.8 %
+   (human 7.1), at mid energy 3.9 / 6.1 / 12.6 / 20.7 % (13.3), F1 0.647 / 0.648 / 0.647 / 0.644; human
+   near-empty bars that are near-empty in ours 16 -> 36 % at 0.5 (precision 0.32 -> 0.34). With rests the
+   quietest quarter of bars gets 0.49 of the loudest's density (0.55 before, human 0.65); a flatter target
+   (0.6 + 0.6 x energy instead of 0.35 + energy) lost F1 (Expert 0.683 -> 0.674, recall down), so it stays.
+   Melody focus (`MelodyFocus`, default 0.5): slots on the melody line (melody layer, else a pitched top
+   layer) score x(1 + focus). Notes within 40 ms of a melody (else vocal) onset ("melody g/h"): already
+   above human without it (Expert 33 vs 29 %); 0.3 / 0.6 / 1.0 add 1.5 / 3 / 3.5 points at F1 0.646 / 0.643 /
+   0.639 (0.647 at 0); 0.5 because the user wants the tune to lead.
    Slots only choose notes: each event's `Time`/`Beat` is the time of the slot's strongest onset (minus
    its layer's lag behind the drum stem, `LayerLag`: median offset of strong onsets from the sixteenth
    grid relative to the drums, e.g. flux vocals ~+16 ms), so maps carry fractional beats. `GridBeat`
@@ -261,7 +278,11 @@ Authoritative design notes. Keep in sync with the code after architectural chang
      whose share of `Melody` events is 0.2-0.8 gives its melody events to the lead hand and the rest to
      the other hand (no downbeat rule there), so one hand at a time follows the melody / vocals. 5 songs,
      taps off, Hard-Expert+: rhythm notes on the rhythm hand 20-35 % -> 87-97 %, melody notes on the
-     melody hand 66-85 % -> 78-95 %, flow equal or up to +1.6, no resets (CLI: "melody/rhythm hands")
+     melody hand 66-85 % -> 78-95 %, flow equal or up to +1.6, no resets (CLI: "melody/rhythm hands").
+     32 stem songs, Normal / Expert: 84 / 86 % of a section's melody notes land on one hand.
+     Balance: when one hand's roles exceed 60 % of all events (a long loud part next to calm parts that
+     rest), the other hand also takes the half-bar beats of that hand's downbeat-split runs. Calm rests had
+     tipped the synthetic song's Easy to 69 % left; real songs barely moved (Easy mean 54.5 -> 55.5 % left).
    - bursts (`DifficultyProfile.BurstGapSec`, Easy..Expert+ 0.3 / 0.18 / 0.14 / 0.12 / 0.1 s): curated maps
      put 5-19 % of a hand's gaps under our regular same-hand gap (in ~70 % of maps), ~70 % of them clean
      back-and-forth flips, runs of 2 (p90 4-7), one grid step finer than the level's usual (eighths on
@@ -543,7 +564,11 @@ move, `--write-prior` rewrites the prior.
   `WorkerRuntime` (container: /runtime/status.json written by provision.py) and run its worker.
 - API: `/api/songs` (list, upload), `/api/songs/url`, `/api/songs/{id}` (+ `/analysis`, `/audio`,
   `/cover`, `/settings`, `/map.zip[?version=]` with CORS for ArcViewer (newest generation by default),
-  `POST /generate[?draft=true]`, `POST /reanalyze`).
+  `POST /generate[?draft=true]`, `POST /reanalyze`); `POST /api/folders/reanalyze {folderIds, all}` queues the
+  folders' songs (and sub-folders') with stems on and sung notes (lyrics kept), so each gets the lead melody
+  line; songs already having one (`SongStore.HasMelody`) are skipped unless `all`, busy songs always.
+  Songs page "Re-analyze…" (`ReanalyzeFolders`, ticks kept in localStorage): e.g. the vocabulary corpus
+  (Curated folder = the 89 `work/beatsaver-curated` maps, OST 4-8 and the music packs) overnight.
 - Versions: every generate appends a generation; `draft=true` (UI auto-regenerate) replaces the newest
   generation if it is a draft, so tweaking settings does not flood the history.
   `GET /versions` lists generations (newest first, with note-timing F1 vs the human map per

@@ -144,15 +144,33 @@ public class PlanningTests
     public void HandRolesSwapBetweenQuietAndLoudSections()
     {
         var a = TestSongs.Fake();
-        var events = RhythmSelector.Select(a, DifficultyProfile.Default(DifficultyName.Expert), new GeneratorSettings());
+        // without rests the two sections are about even, so the lead hands stay as assigned
+        var events = RhythmSelector.Select(a, DifficultyProfile.Default(DifficultyName.Expert), new GeneratorSettings { Calm = 0 });
         var roles = FlowPlanner.HandRoles(events, Hand.Left);
         for (int i = 0; i < events.Count; i++)
         {
             var lead = events[i].Section == "B" ? Hand.Left : Hand.Right;
             double inBar = events[i].BeatInSection % 4;
             bool downbeat = Math.Min(inBar, 4 - inBar) < 0.05;
+            if (Math.Abs(inBar - 2) < 0.05) continue; // half-bar beats may go to the support hand (balance)
             Assert.Equal(downbeat ? (lead == Hand.Left ? Hand.Right : Hand.Left) : lead, roles[i]);
         }
+    }
+
+    /// <summary>A loud part much longer than the calm ones would leave its lead hand most notes: the support
+    /// hand then also takes the half-bar beats there, which evens the split out a little.</summary>
+    [Fact]
+    public void HandRolesStayBalancedWhenOneHandLeadsMost()
+    {
+        var a = TestSongs.Fake();
+        var events = RhythmSelector.Select(a, DifficultyProfile.Default(DifficultyName.Expert), new GeneratorSettings { Calm = 0 });
+        // everything loud: one lead hand for the whole song
+        events = events.Select(e => e with { Section = "B", Melody = false }).ToList();
+        var roles = FlowPlanner.HandRoles(events, Hand.Left);
+        double left = roles.Count(r => r == Hand.Left) / (double)roles.Length;
+        double unbalanced = events.Count(e => Math.Min(e.BeatInSection % 4, 4 - e.BeatInSection % 4) >= 0.05) / (double)events.Count;
+        Assert.True(left < unbalanced - 0.05, $"left share {unbalanced:P0} -> {left:P0}");
+        Assert.All(Enumerable.Range(0, events.Count).Where(i => Math.Abs(events[i].BeatInSection % 4 - 2) < 0.05), i => Assert.Equal(Hand.Right, roles[i]));
     }
 
     /// <summary>A section with a melody to follow splits the hands: the lead hand takes the melody notes,

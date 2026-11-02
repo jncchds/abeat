@@ -271,6 +271,9 @@ public sealed class FlowPlanner(SwingCostModel model, DifficultyProfile profile,
     /// left for the other hand.</summary>
     public const double MinMelodyShare = 0.2, MaxMelodyShare = 0.8;
 
+    /// <summary>Most of the song's notes one hand's roles may claim before the split evens out.</summary>
+    const double MaxLeadShare = 0.6;
+
     /// <summary>Lead/support split, as players tap along: one hand leads the loud sections (drops) and the
     /// other leads the rest, so the hands swap places where the song changes character. In a section with
     /// a melody to follow (<see cref="MinMelodyShare"/>..<see cref="MaxMelodyShare"/> of its events), the
@@ -304,6 +307,19 @@ public sealed class FlowPlanner(SwingCostModel model, DifficultyProfile profile,
                 if (split) { roles[i] = (events[i].Melody ? lead : Other(lead), true); continue; }
                 double inBar = ((events[i].BeatInSection % 4) + 4) % 4;
                 roles[i] = (Math.Min(inBar, 4 - inBar) < 0.05 ? Other(lead) : lead, false);
+            }
+        }
+        // one hand leading most of the song (a long loud part next to sparse calm ones): its support hand
+        // also takes the half-bar beats where it leads by downbeats, so both hands keep playing
+        int left = roles.Count(r => r.Item1 == Hand.Left), right = roles.Count(r => r.Item1 == Hand.Right);
+        if (Math.Max(left, right) > MaxLeadShare * (left + right))
+        {
+            var busy = left > right ? Hand.Left : Hand.Right;
+            for (int i = 0; i < roles.Length; i++)
+            {
+                if (roles[i] is not ({ } h, false) || h != busy) continue;
+                double inBar = ((events[i].BeatInSection % 4) + 4) % 4;
+                if (Math.Abs(inBar - 2) < 0.05) roles[i] = (Other(busy), false);
             }
         }
         return roles;

@@ -111,14 +111,7 @@ public static class MapEndpoints
         api.MapPost("/songs/{id}/reanalyze", (string id, AnalysisOptions options, SongStore store, AnalysisQueue queue) =>
         {
             if (store.Get(id) is not { } m) return Results.NotFound();
-            if (m.Status is SongStatus.Queued or SongStatus.Analyzing or SongStatus.Generating) return Results.Conflict("already queued or running");
-            options = options with { VocalOnsets = VocalOption(options.VocalOnsets) };
-            Generations.List(store, id); // moves a legacy map into the history while its grid still matches
-            m.Analysis = options;
-            m.Status = SongStatus.Queued;
-            store.Save(m);
-            queue.Enqueue(id);
-            return Results.Ok(m);
+            return Reanalyze(store, queue, m, options) ? Results.Ok(m) : Results.Conflict("already queued or running");
         });
 
         api.MapGet("/songs/{id}/lyrics", (string id, SongStore store) =>
@@ -368,6 +361,19 @@ public static class MapEndpoints
     public sealed record UrlRequest(string? Url, string? Beats, bool Stems, string? Vocals);
 
     static string VocalOption(string? v) => v is "flux" or "lyrics" ? v : "notes";
+
+    /// <summary>Queues a re-analysis of the song with these options; false while it is already queued or running.</summary>
+    public static bool Reanalyze(SongStore store, AnalysisQueue queue, SongMeta m, AnalysisOptions options)
+    {
+        if (m.Status is SongStatus.Queued or SongStatus.Analyzing or SongStatus.Generating) return false;
+        options = options with { VocalOnsets = VocalOption(options.VocalOnsets) };
+        Generations.List(store, m.Id); // moves a legacy map into the history while its grid still matches
+        m.Analysis = options;
+        m.Status = SongStatus.Queued;
+        store.Save(m);
+        queue.Enqueue(m.Id);
+        return true;
+    }
     public sealed record ImportRequest(string Path);
     public sealed record LyricsRequest(string? Text);
     /// <summary>PadSec: song.egg padding when recorded; a re-analysis can change it, the UI shifts the taps.

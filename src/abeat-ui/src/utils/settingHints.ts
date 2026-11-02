@@ -6,6 +6,11 @@ export const GENERAL_HINTS: Record<string, string> = {
   seed: 'Variation: each seed gives a different but equally valid map; the same seed always gives the same map.',
   beamWidth: 'How many partial maps the planner keeps while it places notes. Higher = smoother flow but slower generation; '
     + '64 is plenty, 8-16 is a quick draft.',
+  calm: 'Rests in calm parts. A note needs a sound at least this clear compared with the song\'s typical note, so calm '
+    + 'stretches (pads, held vocals, breakdowns) get few or no notes, like human maps, instead of keeping the note rate. '
+    + '0 = every bar filled to its usual density (with beat fill where nothing is clear); 1 = only sounds as clear as a typical note.',
+  melodyFocus: 'How much the melody and vocals lead. Notes on the lead melody line rank this much higher than drum hits of the same '
+    + 'strength (0.5 = 50 %), so the map follows the tune where there is one. 0 = melody and drums ranked by their layer weights alone.',
   tapPriority: 'How strongly your tap-along taps claim notes. 1 = every tap gets its note before any untapped sound of its bar, '
     + 'and bars with more taps than usual get extra notes (up to the difficulty\'s max notes/s). Between 0 and 1 strong music can win '
     + 'over a tap; above 1 even taps a little off the grid win. 0 = taps ignored. No effect on songs without taps.',

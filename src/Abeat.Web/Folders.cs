@@ -122,6 +122,9 @@ public static class FolderEndpoints
 {
     public sealed record FolderRequest(string? Name, string? ParentId);
     public sealed record SongFolderRequest(string? FolderId);
+    /// <param name="FolderIds">Folders whose songs (and sub-folders' songs) to re-analyze.</param>
+    /// <param name="All">Also songs that already have a melody line.</param>
+    public sealed record ReanalyzeRequest(string[]? FolderIds, bool All = false);
 
     public static void Map(WebApplication app)
     {
@@ -146,6 +149,23 @@ public static class FolderEndpoints
         });
 
         api.MapDelete("/folders/{id}", (string id, FolderStore folders) => folders.Delete(id) ? Results.NoContent() : Results.NotFound());
+
+        // the folders' songs (and their sub-folders') with stems and sung notes, so each gets the lead melody line;
+        // songs already queued or running, and by default those that have a melody line, are left alone
+        api.MapPost("/folders/reanalyze", (ReanalyzeRequest req, SongStore songs, FolderStore folders, AnalysisQueue queue) =>
+        {
+            var picked = (req.FolderIds ?? []).Where(id => folders.Get(id) != null).ToHashSet();
+            if (picked.Count == 0) return Results.BadRequest("no known folder");
+            var ids = folders.All.Where(f => f.ParentId != null && picked.Contains(f.ParentId)).Select(f => f.Id).Concat(picked).ToHashSet();
+            int queued = 0, skipped = 0;
+            foreach (var m in songs.All.Where(m => m.FolderId != null && ids.Contains(m.FolderId)).OrderBy(m => m.CreatedUtc).ToList())
+            {
+                if (!req.All && songs.HasMelody(m.Id)) { skipped++; continue; }
+                var options = m.Analysis with { Stems = true, VocalOnsets = m.Analysis.VocalOnsets == "lyrics" ? "lyrics" : "notes" };
+                if (MapEndpoints.Reanalyze(songs, queue, m, options)) queued++; else skipped++;
+            }
+            return Results.Ok(new { queued, skipped });
+        });
 
         api.MapPut("/songs/{id}/folder", (string id, SongFolderRequest req, SongStore songs, FolderStore folders) =>
         {
