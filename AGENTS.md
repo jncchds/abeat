@@ -145,6 +145,11 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    near-empty bars that are near-empty in ours 16 -> 36 % at 0.5 (precision 0.32 -> 0.34). With rests the
    quietest quarter of bars gets 0.49 of the loudest's density (0.55 before, human 0.65); a flatter target
    (0.6 + 0.6 x energy instead of 0.35 + energy) lost F1 (Expert 0.683 -> 0.674, recall down), so it stays.
+   Vocabulary corpus re-analyzed with stems + melody (174 songs, 692 difficulties, taps off), Calm/Focus 0 -> 0.5:
+   near-empty bars 3.1 -> 5.2 % (human 5.0), at mid energy 3.4 -> 8.0 % (9.1), F1 0.647 -> 0.643 (Normal -0.014),
+   notes on the melody line 42 -> 46 % (human 41). `bench --layers`: human notes on a layer's onset (40 ms) vs
+   chance at that layer's onset rate: drums 0.80-0.87 (chance 0.52), melody 0.38-0.42 (0.27), other 0.31-0.34
+   (0.17), bass 0.23-0.26 (0.15), vocals 0.15-0.18 (0.09; vocal onsets only 1.2/s with sung notes).
    Melody focus (`MelodyFocus`, default 0.5): slots on the melody line (melody layer, else a pitched top
    layer) score x(1 + focus). Notes within 40 ms of a melody (else vocal) onset ("melody g/h"): already
    above human without it (Expert 33 vs 29 %); 0.3 / 0.6 / 1.0 add 1.5 / 3 / 3.5 points at F1 0.646 / 0.643 /

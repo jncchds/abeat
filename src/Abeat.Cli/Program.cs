@@ -47,7 +47,7 @@ usage:
   abeat fetch-maps --playlist <id|url> [-o dir]                         the (mod-free) maps of a BeatSaver playlist
   abeat fetch-maps --map <key|url> [-o dir]                             one BeatSaver map
   abeat compare <map.zip|folder> [--settings f]  re-map the map's own song and compare with the human map
-  abeat bench [dir] [--settings f] [--limit n] [--csv f] [--bars f]
+  abeat bench [dir] [--settings f] [--limit n] [--csv f] [--bars f] [--layers f]
                                                compare every map zip in dir (default work/beatsaver) or every song with
                                                a human map in a web song store (data/songs), write bench.csv
   abeat movement [map | dir] [--csv f] [--write-prior f]   hand movement per difficulty: swing angle changes, saber-tip
@@ -387,6 +387,15 @@ static async Task<int> Bench(Options o)
         File.WriteAllLines(barsCsv, rows.SelectMany(r => Bars(r.map, r.c, "human", r.c.HumanDensity).Concat(Bars(r.map, r.c, "gen", r.c.GeneratedDensity)))
             .Prepend("map,difficulty,who,bar,start,local_energy,section_energy,moments,nps"));
         Console.WriteLine($"per-bar density: {Path.GetFullPath(barsCsv)}");
+    }
+    if (o.Get("layers") is { } layersCsv)
+    {
+        // how each onset layer lines up with each map's notes (DensityReport.Layers)
+        static IEnumerable<string> Layers(string map, Comparison c, string who, DensityReport? d) => (d?.Layers ?? []).Select(kv =>
+            string.Join(',', map, c.Difficulty, who, kv.Key, kv.Value.Precision.ToString("0.000"), kv.Value.Recall.ToString("0.000"), kv.Value.Onsets, kv.Value.Notes));
+        File.WriteAllLines(layersCsv, rows.SelectMany(r => Layers(r.map, r.c, "human", r.c.HumanDensity).Concat(Layers(r.map, r.c, "gen", r.c.GeneratedDensity)))
+            .Prepend("map,difficulty,who,layer,precision,recall,onsets,notes"));
+        Console.WriteLine($"per-layer match: {Path.GetFullPath(layersCsv)}");
     }
     return 0;
 }
