@@ -274,6 +274,9 @@ public sealed class FlowPlanner(SwingCostModel model, DifficultyProfile profile,
     /// <summary>Most of the song's notes one hand's roles may claim before the split evens out.</summary>
     const double MaxLeadShare = 0.6;
 
+    /// <summary>Notes closer than this to a neighbour are a quick passage the hands take turns on.</summary>
+    const double QuickSec = 0.2;
+
     /// <summary>Lead/support split, as players tap along: one hand leads the loud sections (drops) and the
     /// other leads the rest, so the hands swap places where the song changes character. In a section with
     /// a melody to follow (<see cref="MinMelodyShare"/>..<see cref="MaxMelodyShare"/> of its events), the
@@ -304,6 +307,10 @@ public sealed class FlowPlanner(SwingCostModel model, DifficultyProfile profile,
             bool split = melodyHand && melody >= MinMelodyShare && melody <= MaxMelodyShare;
             for (int i = start; i < end; i++)
             {
+                // quick passages are split note by note (human maps alternate 80-100 % of main-part notes under
+                // 0.2 s apart): no role there, flow decides
+                if ((i > 0 && events[i].Time - events[i - 1].Time < QuickSec) || (i + 1 < events.Count && events[i + 1].Time - events[i].Time < QuickSec))
+                    continue;
                 if (split) { roles[i] = (events[i].Melody ? lead : Other(lead), true); continue; }
                 double inBar = ((events[i].BeatInSection % 4) + 4) % 4;
                 roles[i] = (Math.Min(inBar, 4 - inBar) < 0.05 ? Other(lead) : lead, false);

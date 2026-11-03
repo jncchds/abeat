@@ -150,6 +150,14 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    notes on the melody line 42 -> 46 % (human 41). `bench --layers`: human notes on a layer's onset (40 ms) vs
    chance at that layer's onset rate: drums 0.80-0.87 (chance 0.52), melody 0.38-0.42 (0.27), other 0.31-0.34
    (0.17), bass 0.23-0.26 (0.15), vocals 0.15-0.18 (0.09; vocal onsets only 1.2/s with sung notes).
+   The main part (melody layer + vocals, `RhythmSelector.OnLine`) is exempt from the calm gate: 174 songs,
+   near-empty bars 5.2 -> 3.9 % (human 5.0), at mid energy 8.0 -> 5.4 % (9.1), F1 0.643 both.
+   Human maps are timed to the drums (Heavy Weight Expert+: 563 of 1059 notes within 5 ms of a drum hit); melody
+   onsets scatter +-30-40 ms around human notes, which hides part of the melody's share at a 40 ms tolerance.
+   `MelodyHandAnalyzer` (bench --hands), 174 songs: humans alternate 87 % of main-part notes < 0.2 s apart and show
+   no per-phrase role split (0.26 vs 0.26 with shuffled hands); ours 0.36 (melody hand rule). Heavy Weight by eye:
+   humans share the tune between both hands and keep one hand on it only for repeated-note runs; the melody hand
+   rule left the support hand on bar downbeats only in calm sung parts.
    Melody focus (`MelodyFocus`, default 0.5): slots on the melody line (melody layer, else a pitched top
    layer) score x(1 + focus). Notes within 40 ms of a melody (else vocal) onset ("melody g/h"): already
    above human without it (Expert 33 vs 29 %); 0.3 / 0.6 / 1.0 add 1.5 / 3 / 3.5 points at F1 0.646 / 0.643 /
@@ -288,6 +296,7 @@ Authoritative design notes. Keep in sync with the code after architectural chang
      Balance: when one hand's roles exceed 60 % of all events (a long loud part next to calm parts that
      rest), the other hand also takes the half-bar beats of that hand's downbeat-split runs. Calm rests had
      tipped the synthetic song's Easy to 69 % left; real songs barely moved (Easy mean 54.5 -> 55.5 % left).
+     Quick passages (an event < 0.2 s from a neighbour, `QuickSec`) get no role, so flow alternates them.
    - bursts (`DifficultyProfile.BurstGapSec`, Easy..Expert+ 0.3 / 0.18 / 0.14 / 0.12 / 0.1 s): curated maps
      put 5-19 % of a hand's gaps under our regular same-hand gap (in ~70 % of maps), ~70 % of them clean
      back-and-forth flips, runs of 2 (p90 4-7), one grid step finer than the level's usual (eighths on

@@ -47,7 +47,7 @@ usage:
   abeat fetch-maps --playlist <id|url> [-o dir]                         the (mod-free) maps of a BeatSaver playlist
   abeat fetch-maps --map <key|url> [-o dir]                             one BeatSaver map
   abeat compare <map.zip|folder> [--settings f]  re-map the map's own song and compare with the human map
-  abeat bench [dir] [--settings f] [--limit n] [--csv f] [--bars f] [--layers f]
+  abeat bench [dir] [--settings f] [--limit n] [--csv f] [--bars f] [--layers f] [--hands f]
                                                compare every map zip in dir (default work/beatsaver) or every song with
                                                a human map in a web song store (data/songs), write bench.csv
   abeat movement [map | dir] [--csv f] [--write-prior f]   hand movement per difficulty: swing angle changes, saber-tip
@@ -387,6 +387,14 @@ static async Task<int> Bench(Options o)
         File.WriteAllLines(barsCsv, rows.SelectMany(r => Bars(r.map, r.c, "human", r.c.HumanDensity).Concat(Bars(r.map, r.c, "gen", r.c.GeneratedDensity)))
             .Prepend("map,difficulty,who,bar,start,local_energy,section_energy,moments,nps"));
         Console.WriteLine($"per-bar density: {Path.GetFullPath(barsCsv)}");
+    }
+    if (o.Get("hands") is { } handsCsv)
+    {
+        // one hand following the main part (MelodyHandAnalyzer)
+        static string H(MelodyHandReport? r) => r is null ? ",,,,,,,,,,," : string.Join(',', new[] { r.MelodyShare, r.SameSlow, r.SameMid, r.AltFast, r.Support, r.RunLength, r.Dominance, r.Split, r.SplitChance, r.MoverShare, r.MoverIsMain, r.Contour }.Select(x => x.ToString("0.000")));
+        File.WriteAllLines(handsCsv, rows.Select(r => string.Join(',', r.map, r.c.Difficulty, H(r.c.HumanMelodyHand), H(r.c.GeneratedMelodyHand)))
+            .Prepend("map,difficulty,h_melody,h_same_slow,h_same_mid,h_alt_fast,h_support,h_run,h_dominance,h_split,h_split_chance,h_mover,h_mover_main,h_contour,g_melody,g_same_slow,g_same_mid,g_alt_fast,g_support,g_run,g_dominance,g_split,g_split_chance,g_mover,g_mover_main,g_contour"));
+        Console.WriteLine($"melody hands: {Path.GetFullPath(handsCsv)}");
     }
     if (o.Get("layers") is { } layersCsv)
     {

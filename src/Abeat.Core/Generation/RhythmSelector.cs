@@ -105,6 +105,9 @@ public static class RhythmSelector
         var ranked = slots.Values.Select(x => x.Score).Where(x => x > 0.08 * maxScore).OrderDescending().ToList();
         int expected = (int)(p.BaseNps * s.Density * 0.8 * span / (1 + p.DoubleRate));
         double gate = ranked.Count == 0 ? 0 : s.Calm * ranked[Math.Clamp(expected, 0, ranked.Count - 1)];
+        // the melody is never calm: a quiet solo line is still the main part, so only other sounds face the gate
+        bool hasLine = HasMelody(a, s);
+        bool Gated(Slot x) => x.Score <= gate && !OnLine(x, hasLine);
 
         var accepted = new SortedSet<int>();
         var drops = s.DropPause ? DropSlots(a, slots) : [];
@@ -127,7 +130,7 @@ public static class RhythmSelector
             carry = target - count;
 
             var candidates = slots.Values
-                .Where(x => x.Index >= barStart && x.Index < barStart + barSlots && (x.Score > Math.Max(0.08 * maxScore, gate) || x.Tap > 0))
+                .Where(x => x.Index >= barStart && x.Index < barStart + barSlots && ((x.Score > 0.08 * maxScore && !Gated(x)) || x.Tap > 0))
                 .OrderByDescending(x => Priority(x) + rng.NextDouble() * 1e-3)
                 .ToList();
             // more taps than the bar's target: a note for each, up to the difficulty's ceiling
@@ -144,7 +147,7 @@ public static class RhythmSelector
             // too few clear sounds for the bar's density (pads, breakdowns): players keep tapping the pulse,
             // so fill with beats and off-beat eighths, at the grid time or the weak onset already there
             // calm bars stay calm: only loud bars without clear sounds (dense mixes) get the pulse
-            bool calmBar = gate > 0 && slots.Values.Any(x => x.Index >= barStart && x.Index < barStart + barSlots && x.Score > 0.08 * maxScore && x.Score <= gate);
+            bool calmBar = gate > 0 && slots.Values.Any(x => x.Index >= barStart && x.Index < barStart + barSlots && x.Score > 0.08 * maxScore && Gated(x));
             if (taken < count && a.EnergyAt((t0 + t1) / 2) >= PulseMinEnergy + s.Calm * PulseCalmEnergy)
                 foreach (int i in Enumerable.Range(0, 8).OrderBy(k => k % 2).ThenBy(k => k).Select(k => barStart + k * SlotsPerBeat / 2))
                 {
@@ -201,6 +204,12 @@ public static class RhythmSelector
     const double PulseCalmEnergy = 0.6;
 
     public static readonly HashSet<string> MelodyLayers = ["vocals", "other", "mid"];
+
+    /// <summary>The slot is on the main part, the melody and the vocals: a "melody" layer note or a sung onset, or, without
+    /// a melody layer, a slot led by a pitched layer.</summary>
+    static bool OnLine(Slot x, bool hasMelody) =>
+        hasMelody ? x.MelodyWeight > 0 || x.ByLayer.GetValueOrDefault("vocals") > 0
+            : x.ByLayer.Where(kv => kv.Value > 0).MaxBy(kv => kv.Value).Key is { } top && MelodyLayers.Contains(top);
 
     /// <summary>Sustain, pitch slope and intensity per event (see <see cref="RhythmEvent"/>).</summary>
     static List<RhythmEvent> AddExpression(SongAnalysis a, List<RhythmEvent> events, bool hasMelody)
@@ -386,8 +395,7 @@ public static class RhythmSelector
         {
             bool hasMelody = HasMelody(a, s);
             foreach (var slot in slots.Values)
-                if (hasMelody ? slot.MelodyWeight > 0 : slot.ByLayer.Where(kv => kv.Value > 0).MaxBy(kv => kv.Value).Key is { } top && MelodyLayers.Contains(top))
-                    slot.Score *= 1 + s.MelodyFocus;
+                if (OnLine(slot, hasMelody)) slot.Score *= 1 + s.MelodyFocus;
         }
         AddTaps(a, s, slots, grid, triplets);
         return slots;

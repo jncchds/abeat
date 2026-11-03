@@ -3,10 +3,13 @@
 ## v0.3.5 — 2026-11-03
 
 - **Calm parts rest**: abeat no longer keeps the note rate through calm stretches. A note needs a sound about as clear as the song's typical note, and the beat fill that padded quiet bars only runs in loud ones, so pads, held vocals and breakdowns get few or no notes, as in human maps. On 32 songs (taps off) about 8 % of bars are now nearly empty (human maps 7 %, before 4 %); timing match with human maps 0.647 -> 0.644 together with melody focus. New setting **calm** (default 0.5, 0 = the old behaviour).
+- **The main part is never calm**: notes on the melody line or the vocals are exempt from the calm rule, so a quiet solo violin or a soft vocal keeps its notes and only filler rests. On the 174 vocabulary songs, nearly empty bars 5.2 -> 3.9 % (human maps 5.0 %); Lindsey Stirling's Untamed and Monday Not Sick Anymore 13-15 -> 9 % (human 6 %).
+- **Quick passages alternate**: main-part notes under 0.2 s apart are no longer pinned to the melody hand, so the planner splits them note by note as human maps do (87 % of such notes alternate in human maps; abeat 74 -> 75 % on the 174 songs, Lindsey Stirling's four maps 49 -> 65 %).
 - **Melody focus**: notes on the melody or vocal line rank above drum hits of the same strength, so the map follows the tune where there is one. New setting **melody focus** (default 0.5, 0 = off).
 - Hand roles even out when one hand would lead most of a song (a long loud part next to sparse calm ones): the other hand also takes the half-bar beats there.
 - **Re-analyze folders** (Songs page, *Re-analyze…*): tick folders and queue their songs for a re-analysis with stems, sung notes and the lead melody line, skipping songs that already have it; the ticks are remembered, so a batch is one click to start overnight. The 89 curated BeatSaver maps are now in their own **Curated** folder.
 - `abeat bench` shows how density follows the song (empty / sparse bars, quiet-to-loud density, notes on the melody) and writes every bar with `--bars`.
+- `abeat bench --hands f`: does one hand follow the main part (melody + vocals)? Same-hand and alternating shares of consecutive main-part notes by gap, per-phrase role split against a shuffled baseline, which hand moves, and whether rows follow the pitch.
 - `abeat bench --layers f`: per onset layer (melody, vocals, other, drums, bass...), how many of its onsets have a map note and how many notes sit on one of its onsets, for the human and the generated map.
 
 ## v0.3.4 — 2026-10-22

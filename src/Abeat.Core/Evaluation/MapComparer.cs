@@ -35,6 +35,9 @@ public sealed record Comparison
     /// <summary>Per-bar density against energy (null without an analysis).</summary>
     public DensityReport? HumanDensity { get; init; }
     public DensityReport? GeneratedDensity { get; init; }
+    /// <summary>One hand following the main part (null without a melody layer).</summary>
+    public MelodyHandReport? HumanMelodyHand { get; init; }
+    public MelodyHandReport? GeneratedMelodyHand { get; init; }
 
     public override string ToString() =>
         $"{Difficulty,-10} F1 {F1,4:0.00} (P {Precision:0.00} R {Recall:0.00}, offset {OffsetMs,4:0} ms)  " +
@@ -84,6 +87,8 @@ public static class MapComparer
             GeneratedStreaks = StreakAnalyzer.Analyze(generated, generatedBpm),
             HumanDensity = analysis is null ? null : DensityAnalyzer.Analyze(human, analysis, b => humanBpm.BeatToSeconds(b) + generatedPadSec),
             GeneratedDensity = analysis is null ? null : DensityAnalyzer.Analyze(generated, analysis, generatedBpm.BeatToSeconds),
+            HumanMelodyHand = analysis is null ? null : MelodyHandAnalyzer.Analyze(human, analysis, b => humanBpm.BeatToSeconds(b) + generatedPadSec),
+            GeneratedMelodyHand = analysis is null ? null : MelodyHandAnalyzer.Analyze(generated, analysis, generatedBpm.BeatToSeconds),
         };
     }
 
