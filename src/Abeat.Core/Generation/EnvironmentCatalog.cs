@@ -14,8 +14,8 @@ public enum LightingSystem { Classic, Groups }
 /// <param name="RotationPoses">Angles (-180..180) mappers turn it to about its first rotation axis, most used first.</param>
 /// <param name="HomeShare">Share of the time curated maps leave it at its home pose (the first of <paramref name="RotationPoses"/>).</param>
 /// <param name="AxisPoses">The same for each further rotation axis (Weave's lights also turn about y).</param>
-/// <param name="TranslationValues">Per translation axis: 10th percentile, median and 90th percentile of the
-/// distances mappers move it to.</param>
+/// <param name="TranslationValues">Per translation axis: the typical map's 10th percentile, median and 90th
+/// percentile of the distances it moves it to (median over maps, so one map's far-off keyframes don't decide).</param>
 /// <param name="Rate">Median share of song beats on which maps switch it on (Pyro's fire: 0.03).</param>
 /// <param name="TranslationIntro">Per translation axis: where curated maps start it when they start it away
 /// from home (The Weeknd's ring sets start lowered and rise on the first big moment).</param>

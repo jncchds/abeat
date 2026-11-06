@@ -223,6 +223,7 @@ class Stats:
             "rot_axes": collections.Counter(), "tr_axes": collections.Counter(),
             "rot_max": [], "tr_max": [], "lights": collections.Counter(), "colors": collections.Counter(), "events": 0,
             "rot_vals": collections.defaultdict(list), "tr_vals": collections.defaultdict(list),
+            "tr_map_vals": collections.defaultdict(list),  # axis -> per map: its distances
             "rot_axis_maps": collections.Counter(), "rot_turn_axes": collections.Counter(),
             "rot_held": collections.defaultdict(collections.Counter), "rot_held_maps": collections.Counter(),
             "tr_first": collections.defaultdict(list),
@@ -287,6 +288,7 @@ class Stats:
             hints[g] = max(hints[g], lights_hint(filt))
             for c in colors:
                 s["colors"][c] += 1
+        tr_map = collections.defaultdict(list)
         for kind, rows in (("rotation", rotation), ("translation", translation)):
             for g, filt, axis, mags, _, keys in rows:
                 s = self.groups[g]
@@ -303,6 +305,10 @@ class Stats:
                         s["rot_turn_axes"][axis] += 1
                     s["rot_max" if kind == "rotation" else "tr_max"].append(max(abs(m) for m in mags))
                     s["rot_vals" if kind == "rotation" else "tr_vals"][axis].extend(mags)
+                    if kind == "translation":
+                        tr_map[(g, axis)].extend(mags)
+        for (g, a), vals in tr_map.items():
+            self.groups[g]["tr_map_vals"][a].append(vals)
         self.add_held(rotation, span)
         turns = collections.defaultdict(set)
         for g, _, _, mags, b, keys in rotation:
@@ -621,6 +627,12 @@ def pct(values, q):
     return s[min(len(s) - 1, int(q * len(s)))]
 
 
+def map_pct(per_map, q):
+    """The typical map's q-quantile: the median over maps (one list of values each) of each map's quantile, so
+    neither a map with many keyframes nor a few far-off ones in any map move it."""
+    return statistics.median(pct(v, q) for v in per_map) if per_map else 0
+
+
 def poses(angles, held=None):
     """Angles (-180..180, 15° steps) mappers turn a group to (>= 4 % of keyframes): first the home, where
     the group rests longest (`held`: angle -> held time), then the others most used first."""
@@ -723,7 +735,9 @@ def summarize(env, st):
             if st.move_rates[g]:
                 # how often it moves (Rock Mixtape's eyes: every few beats; its back lasers: every few bars)
                 row["translationRate"] = round(statistics.median(st.move_rates[g]), 3)
-            row["translationValues"] = {str(a): [round(pct(s["tr_vals"][a], q), 2) for q in (0.1, 0.5, 0.9)]
+            # the typical map's 10th / 50th / 90th percentile (one Dragons 2 map parks its underground at 69, 35x
+            # its limits, in more keyframes than the other maps together)
+            row["translationValues"] = {str(a): [round(map_pct(s["tr_map_vals"][a], q), 2) for q in (0.1, 0.5, 0.9)]
                                         for a in row["translationAxes"] if s["tr_vals"][a]}
             # an axis mappers only ever set to one value carries no motion (a stray x on The Weeknd's ring)
             moving = [a for a in row["translationAxes"] if s["tr_vals"][a] and min(s["tr_vals"][a]) != max(s["tr_vals"][a])]
