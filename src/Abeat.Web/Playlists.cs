@@ -99,10 +99,9 @@ public sealed class PlaylistStore
         foreach (var r in p.Entries.Select(e => Resolve(songs, e)))
         {
             if (r.Song == null || r.Generation == null) continue;
-            var dir = Generations.MapDir(songs, r.Song.Id, r.Generation.Id);
-            if (!File.Exists(Path.Combine(dir, "Info.dat"))) continue;
+            if (Generations.Files(songs, r.Song.Id, r.Generation) is not { } mapFiles) continue;
 
-            var files = ReadMap(dir, $"ABeat #{r.Number}", out var info, out string hash);
+            var files = ReadMap(mapFiles, $"ABeat #{r.Number}", out var info, out string hash);
             string folder = Unique(used, SafeName($"{(string.IsNullOrWhiteSpace(r.Song.Artist) ? "" : r.Song.Artist + " - ")}{r.Song.Title} (ABeat #{r.Number})"));
             foreach (var (name, bytes) in files)
             {
@@ -132,9 +131,8 @@ public sealed class PlaylistStore
         foreach (var r in p.Entries.Select(e => Resolve(songs, e)))
         {
             if (r.Song == null || r.Generation == null) continue;
-            var dir = Generations.MapDir(songs, r.Song.Id, r.Generation.Id);
-            if (!File.Exists(Path.Combine(dir, "Info.dat"))) continue;
-            var files = ReadMap(dir, $"ABeat #{r.Number}", out var info, out string hash);
+            if (Generations.Files(songs, r.Song.Id, r.Generation) is not { } mapFiles) continue;
+            var files = ReadMap(mapFiles, $"ABeat #{r.Number}", out var info, out string hash);
             arr.Add(new JsonObject { ["hash"] = hash, ["songName"] = info["_songName"]?.GetValue<string>() ?? r.Song.Title, ["levelAuthorName"] = info["_levelAuthorName"]?.GetValue<string>() ?? "" });
             if (image == null && files.FirstOrDefault(f => f.Name == (info["_coverImageFilename"]?.GetValue<string>() ?? "cover.jpg")) is { Bytes: { } cover })
                 image = "data:image/jpeg;base64," + Convert.ToBase64String(cover);
@@ -158,9 +156,10 @@ public sealed class PlaylistStore
     /// <summary>The map's files with Info.dat's sub name set to the version label (so several versions of a
     /// song can be told apart in game), plus its Beat Saber level hash: SHA-1 over Info.dat followed by the
     /// difficulty files in Info.dat order.</summary>
-    static List<(string Name, byte[] Bytes)> ReadMap(string dir, string subName, out JsonObject info, out string hash)
+    static List<(string Name, byte[] Bytes)> ReadMap(List<(string Name, string Path)> mapFiles, string subName, out JsonObject info, out string hash)
     {
-        info = JsonNode.Parse(File.ReadAllText(Path.Combine(dir, "Info.dat")))!.AsObject();
+        var byName = mapFiles.GroupBy(f => f.Name, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Path, StringComparer.OrdinalIgnoreCase);
+        info = JsonNode.Parse(File.ReadAllText(byName["Info.dat"]))!.AsObject();
         info["_songSubName"] = subName;
         var infoBytes = Encoding.UTF8.GetBytes(info.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
         var files = new List<(string, byte[])> { ("Info.dat", infoBytes) };
@@ -172,16 +171,12 @@ public sealed class PlaylistStore
             .OfType<string>().ToList();
         foreach (var name in diffFiles)
         {
-            var path = Path.Combine(dir, name);
-            if (!File.Exists(path)) continue;
+            if (!byName.TryGetValue(name, out var path)) continue;
             sha.AppendData(File.ReadAllBytes(path));
         }
         hash = Convert.ToHexString(sha.GetHashAndReset()).ToLowerInvariant();
-        foreach (var f in Directory.EnumerateFiles(dir))
-        {
-            var name = Path.GetFileName(f);
-            if (!name.Equals("Info.dat", StringComparison.OrdinalIgnoreCase)) files.Add((name, File.ReadAllBytes(f)));
-        }
+        foreach (var (name, path) in mapFiles)
+            if (!name.Equals("Info.dat", StringComparison.OrdinalIgnoreCase)) files.Add((name, File.ReadAllBytes(path)));
         return files;
     }
 

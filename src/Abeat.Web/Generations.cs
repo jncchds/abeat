@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Abeat.Core.Analysis;
 using Abeat.Core.Formats;
 using Abeat.Core.Generation;
@@ -9,7 +11,7 @@ using Abeat.Core.Packaging;
 namespace Abeat.Web;
 
 /// <summary>One saved generation of a song: data/songs/{id}/generations/{genId}/ holds generation.json,
-/// settings.json, the map folder and its zip.</summary>
+/// settings.json and the map folder without its audio (<see cref="Generations.AudioPath"/>).</summary>
 public sealed record GenerationMeta
 {
     public required string Id { get; init; }
@@ -26,7 +28,9 @@ public sealed record GenerationMeta
 }
 
 /// <summary>Generation history of a song. The newest generation is what "the map" (download, ArcViewer)
-/// means when no generation is named.</summary>
+/// means when no generation is named. The song audio is stored once per song: a version's map folder holds
+/// its .dat files and cover, and zips are put together on download with the song's song.egg (or, for
+/// versions made before a re-analysis changed the padding, the earlier song.egg kept in songs/{id}/audio/).</summary>
 public static class Generations
 {
     public static readonly string AppVersion =
@@ -86,7 +90,7 @@ public static class Generations
         var dir = Dir(store, id, meta.Id);
         Directory.CreateDirectory(dir);
         if (MarkAi && !r.Map.LevelAuthor.EndsWith(AiSuffix)) r.Map.LevelAuthor += AiSuffix;
-        MapPackager.Write(r.Map, a, MapDir(store, id, meta.Id), zip: true);
+        MapPackager.Write(r.Map, a, MapDir(store, id, meta.Id), zip: false, audio: false);
         s.Save(Path.Combine(dir, "settings.json"));
         File.WriteAllText(Path.Combine(dir, "generation.json"), JsonSerializer.Serialize(meta, Json));
         return meta;
@@ -98,6 +102,7 @@ public static class Generations
         var dir = Dir(store, id, gen);
         if (!Directory.Exists(dir)) return false;
         Directory.Delete(dir, recursive: true);
+        PruneAudio(store, id);
         return true;
     }
 
@@ -107,8 +112,129 @@ public static class Generations
         return ValidId(gen) && File.Exists(f) ? GeneratorSettings.Load(f) : null;
     }
 
-    public static string? Zip(SongStore store, string id, string gen) =>
-        ValidId(gen) && File.Exists(MapDir(store, id, gen) + ".zip") ? MapDir(store, id, gen) + ".zip" : null;
+    /// <summary>The version as a Beat Saber map zip, built from its map folder and audio; null when either is missing.</summary>
+    public static byte[]? Zip(SongStore store, string id, string gen) =>
+        Get(store, id, gen) is { } g && Files(store, id, g) is { } files ? MapPackager.Zip(files) : null;
+
+    /// <summary>The files of the version's map folder as the game expects them: (name in the map, file on disk),
+    /// the audio included. Null when the map or its audio is missing.</summary>
+    public static List<(string Name, string Path)>? Files(SongStore store, string id, GenerationMeta g)
+    {
+        var dir = MapDir(store, id, g.Id);
+        var info = Path.Combine(dir, "Info.dat");
+        if (!File.Exists(info) || AudioPath(store, id, g) is not { } audio) return null;
+        string song = SongFileName(info);
+        var files = Directory.EnumerateFiles(dir).Select(f => (Name: Path.GetFileName(f), Path: f))
+            .Where(f => !f.Name.Equals(song, StringComparison.OrdinalIgnoreCase)).ToList();
+        files.Add((song, audio));
+        return files;
+    }
+
+    /// <summary>The audio the version was timed on: the song's current song.egg while the analysis padding
+    /// is the one the version was written with, else the earlier song.egg kept for it.</summary>
+    public static string? AudioPath(SongStore store, string id, GenerationMeta g)
+    {
+        var own = Path.Combine(MapDir(store, id, g.Id), SongFileName(Path.Combine(MapDir(store, id, g.Id), "Info.dat")));
+        if (File.Exists(own)) return own; // not compacted yet
+        var current = Path.Combine(store.WorkDir(id), "song.egg");
+        if (CurrentPad(store, id) is { } pad && SamePad(pad, g.PadSec) && File.Exists(current)) return current;
+        var kept = KeptAudio(store, id, g.PadSec);
+        return File.Exists(kept) ? kept : null;
+    }
+
+    static bool SamePad(double a, double b) => Math.Abs(a - b) < 1e-6;
+    static string KeptAudioDir(SongStore store, string id) => Path.Combine(store.Dir(id), "audio");
+    static string KeptAudio(SongStore store, string id, double pad) =>
+        Path.Combine(KeptAudioDir(store, id), $"pad-{pad.ToString("0.0000", CultureInfo.InvariantCulture)}.egg");
+
+    static string SongFileName(string infoFile)
+    {
+        try
+        {
+            if (File.Exists(infoFile) && (string?)JsonNode.Parse(File.ReadAllText(infoFile))?["_songFilename"] is { Length: > 0 } name)
+                return Path.GetFileName(name);
+        }
+        catch (JsonException) { }
+        return "song.egg";
+    }
+
+    /// <summary>audio.padSec of the song's current analysis, read without loading the whole analysis.</summary>
+    static double? CurrentPad(SongStore store, string id) => Pad(store.WorkDir(id));
+
+    static double? Pad(string workDir)
+    {
+        var f = Path.Combine(workDir, "analysis.json");
+        if (!File.Exists(f)) return null;
+        try
+        {
+            using var stream = File.OpenRead(f);
+            using var doc = JsonDocument.Parse(stream);
+            return doc.RootElement.TryGetProperty("audio", out var audio) && audio.TryGetProperty("padSec", out var pad) ? pad.GetDouble() : 0;
+        }
+        catch (JsonException) { return null; }
+    }
+
+    /// <summary>Called before a re-analysis in <paramref name="newWork"/> replaces <paramref name="oldWork"/>: when the
+    /// padding changes, the old song.egg is kept (moved, once) for the versions written on it.</summary>
+    public static void KeepAudioForVersions(SongStore store, string id, string oldWork, string newWork)
+    {
+        if (Pad(oldWork) is not { } oldPad || Pad(newWork) is not { } newPad || SamePad(oldPad, newPad)) return;
+        var egg = Path.Combine(oldWork, "song.egg");
+        var kept = KeptAudio(store, id, oldPad);
+        if (!File.Exists(egg) || File.Exists(kept) || !List(store, id).Any(g => SamePad(g.PadSec, oldPad))) return;
+        Directory.CreateDirectory(KeptAudioDir(store, id));
+        File.Move(egg, kept);
+    }
+
+    /// <summary>Deletes kept earlier song.eggs that no version needs any more (none written on that padding, or
+    /// it is the current analysis's padding again).</summary>
+    public static long PruneAudio(SongStore store, string id)
+    {
+        var dir = KeptAudioDir(store, id);
+        if (!Directory.Exists(dir)) return 0;
+        var pad = CurrentPad(store, id);
+        var needed = List(store, id).Select(g => g.PadSec).Where(p => pad is not { } c || !SamePad(c, p))
+            .Select(p => Path.GetFileName(KeptAudio(store, id, p))).ToHashSet();
+        long freed = 0;
+        foreach (var f in Directory.EnumerateFiles(dir).Where(f => !needed.Contains(Path.GetFileName(f))))
+        {
+            freed += new FileInfo(f).Length;
+            File.Delete(f);
+        }
+        if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir);
+        return freed;
+    }
+
+    /// <summary>Removes the copies older versions of the app stored: each version's map.zip and the song.egg in its
+    /// map folder (the one copy needed for versions on an earlier padding is kept in songs/{id}/audio/), and the
+    /// cached reference.zip of the human map. Returns the bytes freed; songs without an analysis are left alone.</summary>
+    public static long Compact(SongStore store, string id)
+    {
+        long freed = 0;
+        void Remove(string f)
+        {
+            if (!File.Exists(f)) return;
+            freed += new FileInfo(f).Length;
+            File.Delete(f);
+        }
+        Remove(Path.Combine(store.Dir(id), "reference.zip"));
+        if (!Directory.Exists(Root(store, id)) || CurrentPad(store, id) is not { } pad) return freed;
+        foreach (var g in List(store, id))
+        {
+            var map = MapDir(store, id, g.Id);
+            Remove(map + ".zip");
+            var egg = Path.Combine(map, SongFileName(Path.Combine(map, "Info.dat")));
+            if (!File.Exists(egg)) continue;
+            var kept = KeptAudio(store, id, g.PadSec);
+            if (SamePad(pad, g.PadSec) || File.Exists(kept)) Remove(egg);
+            else
+            {
+                Directory.CreateDirectory(KeptAudioDir(store, id));
+                File.Move(egg, kept);
+            }
+        }
+        return freed + PruneAudio(store, id);
+    }
 
     /// <summary>The generation's difficulties on the song's current beat grid.</summary>
     public static List<DifficultyMap> Read(SongStore store, string id, GenerationMeta g, SongAnalysis a)
@@ -155,8 +281,11 @@ public static class Generations
         var dir = Dir(store, id, meta.Id);
         Directory.CreateDirectory(dir);
         Directory.Move(legacy, Path.Combine(dir, "map"));
-        if (File.Exists(legacy + ".zip")) File.Move(legacy + ".zip", Path.Combine(dir, "map.zip"));
+        if (File.Exists(legacy + ".zip")) File.Delete(legacy + ".zip");
         store.Settings(id).Save(Path.Combine(dir, "settings.json"));
         File.WriteAllText(Path.Combine(dir, "generation.json"), JsonSerializer.Serialize(meta, Json));
+        // its song.egg matches the current analysis (assumed above), which already holds the audio
+        var egg = Path.Combine(dir, "map", SongFileName(Path.Combine(dir, "map", "Info.dat")));
+        if (File.Exists(egg) && File.Exists(Path.Combine(store.WorkDir(id), "song.egg"))) File.Delete(egg);
     }
 }

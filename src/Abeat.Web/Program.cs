@@ -39,6 +39,16 @@ builder.Services.AddSingleton<AnalysisQueue>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<AnalysisQueue>());
 
 var app = builder.Build();
+// versions saved by v0.3.5 and older carry their own song.egg and zip: drop those copies (before the
+// analysis queue starts; later starts find nothing to do)
+{
+    var store = app.Services.GetRequiredService<SongStore>();
+    long freed = 0;
+    foreach (var m in store.All)
+        try { freed += Generations.Compact(store, m.Id); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { app.Logger.LogWarning(e, "compacting song {Id} failed", m.Id); }
+    if (freed > 0) app.Logger.LogInformation("storage: removed {MB} MB of duplicate song audio and zips", freed >> 20);
+}
 // the desktop app (desktop/) passes its pid, so the server also stops when the app is killed or crashes
 if (int.TryParse(builder.Configuration["ABEAT_PARENT_PID"], out var parentPid))
     _ = Task.Run(async () =>

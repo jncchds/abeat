@@ -7,10 +7,12 @@ mappers actually use), the move vocabulary (one hand's figure -> its next figure
 vocabulary (runs of 3-16 consecutive figures of one hand, and 4 note moments of both hands) and the vocabulary of double shapes, plus density / doubles / dots rates
 for reference. Hands are pooled with their mirror image so both vocabularies stay symmetric.
 
-    python3 scripts/style_prior.py work/beatsaver-curated
-    # plus the official maps imported into the app, by folder (regex on "Parent/Folder"):
-    python3 scripts/style_prior.py work/beatsaver-curated --app-data src/Abeat.Web/data \
+    # the curated maps as imported into the web app (its Curated folder), plus the official maps imported
+    # there, by folder (regexes on "Parent/Folder"): only the app's data is read, no separate map downloads
+    python3 scripts/style_prior.py --app-data src/Abeat.Web/data --corpus "^Curated$" \
         --folders "Original Soundtrack Vol\\. [4-8]|Coldplay|Imagine Dragons|Billie Eilish|Lady Gaga|Electronic Mixtape|Shock Drops|The Weeknd"
+    # or a folder of map folders / zips (`abeat fetch-maps` output) as the corpus:
+    python3 scripts/style_prior.py work/beatsaver-curated
 """
 import collections
 import glob
@@ -158,9 +160,10 @@ def stack(group):
     return (figure(hx, hy, d), len(group)) if sorted(line) == sorted(cells) else None
 
 
-def main(root, extra=(), streaks_only=False):
-    """extra: more map folders (official maps, whose difficulties are strict where BeatSaver's labels are
-    not); with streaks_only they join just the streak vocabulary."""
+def main(root, extra=(), streaks_only=False, corpus=()):
+    """root: a folder of map folders / zips (or None); corpus: more map folders of the main corpus (the app's
+    curated references); extra: more map folders (official maps, whose difficulties are strict where
+    BeatSaver's labels are not); with streaks_only they join just the streak vocabulary."""
     streak_only = set(extra) if streaks_only else set()
     acc = {k: {"dir": collections.Counter(), "cell": [collections.Counter(), collections.Counter()],
                "fig": [collections.Counter(), collections.Counter()], "figMaps": [collections.Counter(), collections.Counter()],
@@ -172,7 +175,8 @@ def main(root, extra=(), streaks_only=False):
                "pair": collections.Counter(), "pairMaps": collections.Counter(), "pairByMap": [],
                "stk": [collections.Counter(), collections.Counter()], "stkMaps": [collections.Counter(), collections.Counter()], "stacked": [],
                "nps": [], "doubles": [], "dots": [], "maps": 0} for k in ORDER}
-    paths = sorted(set(glob.glob(os.path.join(root, "*/"))) | set(glob.glob(os.path.join(root, "*.zip")))) + list(extra)
+    found = set(glob.glob(os.path.join(root, "*/"))) | set(glob.glob(os.path.join(root, "*.zip"))) if root else set()
+    paths = sorted(found) + list(corpus) + list(extra)
     seen = set()
     for path in paths:
         # app references are all called "reference": key them by song id
@@ -304,7 +308,7 @@ def main(root, extra=(), streaks_only=False):
 
     mean = lambda xs: round(sum(xs) / len(xs), 4) if xs else 0
     out = {
-        "source": f"{len(seen) - len(extra)} maps from {root}" + (f" + {len(extra)} official maps" + (" (streaks only)" if streaks_only else "") if extra else ""),
+        "source": f"{len(seen) - len(extra)} maps from {' + '.join(([root] if root else []) + (['the app Curated folder'] if corpus else []))}" + (f" + {len(extra)} official maps" + (" (streaks only)" if streaks_only else "") if extra else ""),
         "figureMaps": FIGURE_MAPS,
         "doubleMaps": DOUBLE_MAPS,
         "moveMaps": MOVE_MAPS,
@@ -389,9 +393,14 @@ def main(root, extra=(), streaks_only=False):
 if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
-    ap.add_argument("root", nargs="?", default="work/beatsaver-curated")
-    ap.add_argument("--app-data", help="the web app's data folder, for --folders")
+    ap.add_argument("root", nargs="?", help="a folder of map folders / zips (default: none with --corpus, else work/beatsaver-curated)")
+    ap.add_argument("--app-data", help="the web app's data folder, for --corpus / --folders")
+    ap.add_argument("--corpus", help="regex on app folder paths whose songs' reference maps are the main corpus")
     ap.add_argument("--folders", help="regex on app folder paths whose songs' reference maps join the corpus")
     ap.add_argument("--streaks-only", action="store_true", help="the --folders maps join only the streak vocabulary")
     args = ap.parse_args()
-    main(args.root, app_maps(args.app_data, args.folders) if args.app_data and args.folders else (), args.streaks_only)
+    if (args.corpus or args.folders) and not args.app_data:
+        ap.error("--corpus / --folders need --app-data")
+    corpus = app_maps(args.app_data, args.corpus) if args.corpus else []
+    root = args.root or (None if corpus else "work/beatsaver-curated")
+    main(root, app_maps(args.app_data, args.folders) if args.folders else (), args.streaks_only, corpus)

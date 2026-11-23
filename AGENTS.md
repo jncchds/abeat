@@ -558,11 +558,18 @@ move, `--write-prior` rewrites the prior.
 ## Web app
 
 - `SongStore`: `data/songs/{id}/` with `source/`, `meta.json`, `work/` (analysis), `settings.json`
-  (current settings), `reference/` (human map: its .dat files and cover; `reference.zip` is built from them
-  with `source/` audio for `map.zip?version=human`) and `generations/{yyyyMMdd-HHmmss-fff}/`
+  (current settings), `reference/` (human map: its .dat files and cover; `map.zip?version=human` zips them
+  with the `source/` audio) and `generations/{yyyyMMdd-HHmmss-fff}/`
   (`Generations`: `generation.json` with app version, draft flag and the BPM/padding it was written
-  on, its `settings.json`, `map/` + `map.zip`). File based; survives restarts via the Docker volume.
+  on, its `settings.json`, `map/` with the .dat files and cover). File based; survives restarts via the Docker volume.
   A pre-history `map/` folder is moved into `generations/` on first access.
+- Storage: each song's audio is stored once. Versions keep no audio and no zip: `map.zip` and playlist zips
+  are built per download (`Generations.Files`/`Zip`, `MapPackager.Zip`; audio and images stored, .dat
+  deflated) with `work/song.egg`. When a re-analysis changes the padding, `CommitNextWorkDir` moves the old
+  song.egg to `audio/pad-{padSec}.egg` for the versions written on it (`Generations.AudioPath`), and
+  `PruneAudio` drops it once no version needs it (version deleted, or the padding is current again); the
+  same padding always decodes to the same audio. At startup `Generations.Compact` removes what v0.3.5 and
+  older stored twice (each version's `map/song.egg` + `map.zip`, `reference.zip`).
 - Small read-only endpoints: `GET /healthz` ("ok", container health check), `GET /api/defaults` (default
   `GeneratorSettings`, built-in difficulty profiles, the environment list), `GET /api/songs/{id}/environments?seed=`
   (song character and the 8 best-suited environments, `auto` = what Auto picks), `GET /api/songs/{id}/colors`
@@ -570,8 +577,8 @@ move, `--write-prior` rewrites the prior.
   (the worker's file as a download, without the taps layer that `/analysis` adds).
 - `ABEAT_MARK_AI=true`: `Generations.Save` appends " (AI)" to the level author (map files have no AI flag).
 - `AnalysisQueue`: one analysis at a time; with `ABEAT_AUTO_GENERATE=true` (default off) it then generates
-  with the song's saved settings (also for `/admin/import`), otherwise maps are made from the song page. Every analysis writes `work.next/` (seeded with the cached
-  `stems/` and `download/`) and `SongStore.CommitNextWorkDir` swaps it in only on success, so the
+  with the song's saved settings (also for `/admin/import`), otherwise maps are made from the song page. Every analysis writes `work.next/` (the cached
+  `stems/` and `download/` are moved into it, not copied, and moved back if it fails or is cancelled) and `SongStore.CommitNextWorkDir` swaps it in only on success, so the
   current analysis and all versions stay usable during a re-analysis and after it fails or is cancelled
   (`POST /songs/{id}/cancel` kills the worker). `SongMeta.HasAnalysis` = usable (the UI gates on it, not
   on `Status`, which is the job state); `AnalysisRevision` tells clients to reload. Jobs wait for
@@ -582,7 +589,7 @@ move, `--write-prior` rewrites the prior.
   folders' songs (and sub-folders') with stems on and sung notes (lyrics kept), so each gets the lead melody
   line; songs already having one (`SongStore.HasMelody`) are skipped unless `all`, busy songs always.
   Songs page "Re-analyze…" (`ReanalyzeFolders`, ticks kept in localStorage): e.g. the vocabulary corpus
-  (Curated folder = the 89 `work/beatsaver-curated` maps, OST 4-8 and the music packs) overnight.
+  (Curated folder = the 89 BeatSaver curated maps, imported from `abeat fetch-maps` zips, OST 4-8 and the music packs) overnight.
 - Versions: every generate appends a generation; `draft=true` (UI auto-regenerate) replaces the newest
   generation if it is a draft, so tweaking settings does not flood the history.
   `GET /versions` lists generations (newest first, with note-timing F1 vs the human map per

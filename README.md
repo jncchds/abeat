@@ -222,6 +222,8 @@ vocabularies per difficulty) is learned from the curators' playlist
 dotnet run --project src/Abeat.Cli -- fetch-maps --playlist 1116456 -o work/beatsaver-curated
 dotnet run --project src/Abeat.Cli -- fetch-maps --map 37114 -o work/beatsaver-curated
 python3 scripts/style_prior.py work/beatsaver-curated
+# or, once the maps are imported into the web app's "Curated" folder (the downloads can then go):
+python3 scripts/style_prior.py --app-data src/Abeat.Web/data --corpus "^Curated$"
 ```
 
 ## Layout

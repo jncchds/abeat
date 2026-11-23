@@ -336,6 +336,7 @@ public static class MapEndpoints
         {
             var m = store.Get(id);
             if (m == null) return Results.NotFound();
+            // built per download from the stored map files and the song's one copy of the audio
             var zip = version == HumanId ? HumanZip(store, m)
                 : (version ?? Generations.Latest(store, id)?.Id) is { } gen ? Generations.Zip(store, id, gen) : null;
             if (zip == null) return Results.NotFound();
@@ -343,7 +344,7 @@ public static class MapEndpoints
             ctx.Response.Headers["Access-Control-Allow-Private-Network"] = "true";
             string name = string.IsNullOrWhiteSpace(m.Artist) ? m.Title : $"{m.Artist} - {m.Title}";
             foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
-            return Results.File(zip, "application/zip", $"{name}.zip");
+            return Results.File(zip, "application/zip", $"{name}.zip", enableRangeProcessing: true);
         });
     }
 
@@ -406,31 +407,24 @@ public static class MapEndpoints
     }
 
     /// <summary>The imported human map as a playable zip: its own .dat files with the original audio (as
-    /// uploaded, without the analysis padding) and its cover; built once, null without the original audio.</summary>
-    static string? HumanZip(SongStore store, SongMeta m)
+    /// uploaded, without the analysis padding) and its cover; null without the original audio.</summary>
+    static byte[]? HumanZip(SongStore store, SongMeta m)
     {
-        string dir = store.ReferenceDir(m.Id), audio = store.SourcePath(m), zip = Path.Combine(store.Dir(m.Id), "reference.zip");
-        if (File.Exists(zip)) return zip;
+        string dir = store.ReferenceDir(m.Id), audio = store.SourcePath(m);
         var infoFile = Directory.Exists(dir) ? Directory.EnumerateFiles(dir, "*.dat")
             .FirstOrDefault(f => Path.GetFileName(f).Equals("Info.dat", StringComparison.OrdinalIgnoreCase)) : null;
         if (infoFile == null || !File.Exists(audio)) return null;
         var info = JsonNode.Parse(File.ReadAllText(infoFile));
         string songFile = (string?)info?["_songFilename"] ?? (string?)info?["audio"]?["songFilename"] ?? Path.GetFileName(audio);
         string? coverFile = (string?)info?["_coverImageFilename"] ?? (string?)info?["coverImageFilename"];
-        string tmp = zip + ".tmp";
-        using (var z = ZipFile.Open(tmp, ZipArchiveMode.Create))
-        {
-            foreach (var f in Directory.EnumerateFiles(dir, "*.dat"))
-                z.CreateEntryFromFile(f, Path.GetFileName(f));
-            z.CreateEntryFromFile(audio, Path.GetFileName(songFile));
-            // the map's own cover (kept since imports copy it), else the song's
-            string? cover = string.IsNullOrEmpty(coverFile) ? null : Path.Combine(dir, Path.GetFileName(coverFile));
-            if (cover != null && !File.Exists(cover))
-                cover = store.Analysis(m.Id) is { } a && File.Exists(Path.Combine(a.Directory, a.Cover)) ? Path.Combine(a.Directory, a.Cover) : null;
-            if (cover != null) z.CreateEntryFromFile(cover, Path.GetFileName(coverFile!));
-        }
-        File.Move(tmp, zip, overwrite: true);
-        return zip;
+        var files = Directory.EnumerateFiles(dir, "*.dat").Select(f => (Path.GetFileName(f), f)).ToList();
+        files.Add((Path.GetFileName(songFile), audio));
+        // the map's own cover (kept since imports copy it), else the song's
+        string? cover = string.IsNullOrEmpty(coverFile) ? null : Path.Combine(dir, Path.GetFileName(coverFile));
+        if (cover != null && !File.Exists(cover))
+            cover = store.Analysis(m.Id) is { } a && File.Exists(Path.Combine(a.Directory, a.Cover)) ? Path.Combine(a.Directory, a.Cover) : null;
+        if (cover != null) files.Add((Path.GetFileName(coverFile!), cover));
+        return MapPackager.Zip(files);
     }
 
     static List<DifficultyMap>? ReadVersion(SongStore store, string id, string version, SongAnalysis a) =>

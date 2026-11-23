@@ -76,16 +76,35 @@ public sealed class SongStore
     /// <summary>Where a re-analysis writes; swapped in for <see cref="WorkDir"/> only when it succeeds.</summary>
     public string NextWorkDir(string id) => Path.Combine(Dir(id), "work.next");
 
-    /// <summary>Fresh <see cref="NextWorkDir"/> seeded with what the worker reuses (separated stems,
-    /// downloaded audio and cover), so a re-analysis neither separates nor downloads again.</summary>
+    /// <summary>What the worker reuses from an earlier analysis: separated stems, downloaded audio and cover.</summary>
+    static readonly string[] Reused = ["stems", "download"];
+
+    /// <summary>Fresh <see cref="NextWorkDir"/> holding what the worker reuses, moved (not copied, so the large
+    /// stems are never stored twice) from <see cref="WorkDir"/>: a re-analysis neither separates nor downloads
+    /// again. <see cref="DiscardNextWorkDir"/> moves them back.</summary>
     public string PrepareNextWorkDir(string id)
     {
         var next = NextWorkDir(id);
+        RestoreReused(id); // left by a run interrupted by a restart
         if (Directory.Exists(next)) Directory.Delete(next, recursive: true);
         Directory.CreateDirectory(next);
-        foreach (var sub in new[] { "stems", "download" })
-            if (Directory.Exists(Path.Combine(WorkDir(id), sub))) CopyDir(Path.Combine(WorkDir(id), sub), Path.Combine(next, sub), _ => true);
+        foreach (var sub in Reused)
+            if (Directory.Exists(Path.Combine(WorkDir(id), sub))) Directory.Move(Path.Combine(WorkDir(id), sub), Path.Combine(next, sub));
         return next;
+    }
+
+    /// <summary>Moves the reused folders of an unfinished re-analysis back into <see cref="WorkDir"/> (where it has none).</summary>
+    void RestoreReused(string id)
+    {
+        var next = NextWorkDir(id);
+        if (!Directory.Exists(next) || !Directory.Exists(WorkDir(id))) return;
+        foreach (var sub in Reused)
+        {
+            string from = Path.Combine(next, sub), to = Path.Combine(WorkDir(id), sub);
+            if (!Directory.Exists(from) || Directory.Exists(to)) continue;
+            foreach (var tmp in Directory.EnumerateFiles(from, "*.tmp.*")) File.Delete(tmp); // half-written by the worker
+            Directory.Move(from, to);
+        }
     }
 
     /// <summary>Makes a finished re-analysis the song's analysis.</summary>
@@ -94,15 +113,21 @@ public sealed class SongStore
         var work = WorkDir(id);
         var old = Path.Combine(Dir(id), "work.old");
         if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
+        Generations.KeepAudioForVersions(this, id, work, NextWorkDir(id));
         if (Directory.Exists(work)) Directory.Move(work, old);
         Directory.Move(NextWorkDir(id), work);
         if (Directory.Exists(old)) Directory.Delete(old, recursive: true);
         InvalidateAnalysis(id);
+        Generations.PruneAudio(this, id);
     }
 
     public void DiscardNextWorkDir(string id)
     {
-        try { if (Directory.Exists(NextWorkDir(id))) Directory.Delete(NextWorkDir(id), recursive: true); }
+        try
+        {
+            RestoreReused(id);
+            if (Directory.Exists(NextWorkDir(id))) Directory.Delete(NextWorkDir(id), recursive: true);
+        }
         catch (IOException) { /* a worker may still hold a file; the next run clears it */ }
     }
     public string ReferenceDir(string id) => Path.Combine(Dir(id), "reference");
