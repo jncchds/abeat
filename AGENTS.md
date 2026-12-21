@@ -388,8 +388,9 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    moddable Beat Saber (up to 1.40; GlassDesert stays the 90/360 one), each with a display name, a
    lighting system and a character (drive: band backbeat .. four-on-the-floor, intensity, darkness,
    typical BPM), plus the light layout learned by `scripts/environment_prior.py` into the embedded
-   `environment-prior.json`: every official game level played in the environment (the app's `Game levels/*`
-   folders except Debug, `--app-data`; the developers' own v4 lightshows) plus, for 14 well-rated (curated first; maps picked as style references, `PINNED`, before them, e.g. The Weeknd: 37114) maps per environment, read through
+   `environment-prior.json`: every official game level and curated map played in the environment that the app
+   holds (`--app-data`: the `Game levels/*` folders except Debug, the developers' own v4 lightshows; the
+   `Curated` and `Curated by environment` folders), and where those leave it under 14 maps, filled up from 14 well-rated (curated first; maps picked as style references, `PINNED`, before them, e.g. The Weeknd: 37114) maps per environment, read through
    HTTP range requests (only the .dat files; cached in `work/env-survey`), the basic event types used
    by >= 15 % of maps with value ranges of the special ones, and per light group the share of maps
    lighting / rotating / translating it, the axes, 90th-percentile magnitudes (angles normalized to

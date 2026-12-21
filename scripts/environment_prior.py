@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Survey how the game levels and curated BeatSaver maps light each Beat Saber environment.
 
-For every environment the game offers, reads the lightshows of every official game level played in it
-(the web app's "Game levels" folders, all packs and OSTs, from --app-data; GAME_FOLDERS) plus up to N
-well-rated BeatSaver maps that use it (only the .dat files are fetched from each zip, via HTTP range
+For every environment the game offers, reads the lightshows of every official game level and curated map played
+in it that the web app holds (--app-data: the "Game levels" folders, all packs and OSTs, GAME_FOLDERS; the
+"Curated" and "Curated by environment" folders, CURATED_FOLDERS), and where those leave it under N maps, fills
+up with well-rated BeatSaver maps that use it (only the .dat files are fetched from each zip, via HTTP range
 requests; cached under work/env-survey) and writes src/Abeat.Core/Generation/environment-prior.json:
 
 - classic environments: the share of maps using each basic event type, and value ranges of the
@@ -61,6 +62,10 @@ PINNED = {"TheWeekndEnvironment": ["37114"]}  # Taylor Swift - Style (Scorefam)
 # the app's folders holding the official game levels (every pack and OST; Debug is a test level), read on top
 # of the BeatSaver maps: the developers' own lightshows, so every environment they shipped learns from them
 GAME_FOLDERS = r"^Game levels/(?!Debug$)"
+# the app's folders of curated BeatSaver maps: the curators' playlist and the top 10 per environment of the top 500
+# curated maps by rating (imported where an environment reached 6 reference maps); BeatSaver search only fills
+# environments these and the game levels leave under N maps
+CURATED_FOLDERS = r"^(Curated|Curated by environment)$"
 # basic event types whose value is a position step rather than a light, a speed or a trigger (game
 # facts: The Second's small rings sit value x 0.5 m apart, values clamped to 0..9)
 STEP_TYPES = {"TheSecondEnvironment": {9: (0, 9)}}
@@ -183,9 +188,10 @@ def candidates(env, count):
     return out
 
 
-def game_maps(data_dir, pattern):
-    """(label, files) of the app's songs whose folder path ("Parent/Folder") matches the regex: the official
-    game levels, whose reference maps (v4, lightshows included) are the developers' own lighting."""
+def app_maps(data_dir, pattern, kind):
+    """(label, BeatSaver key or None, files) of the app's songs whose folder path ("Parent/Folder") matches the
+    regex and that carry a reference map: the official game levels (v4, lightshows included: the developers'
+    own lighting) and the curated BeatSaver maps."""
     folders = {f["id"]: f for f in json.load(open(os.path.join(data_dir, "folders.json")))}
 
     def path(i):
@@ -204,7 +210,8 @@ def game_maps(data_dir, pattern):
         fid, ref = meta.get("folderId"), os.path.join(data_dir, "songs", song, "reference")
         if fid in folders and re.search(pattern, path(fid)) and os.path.isdir(ref):
             files = {n: open(os.path.join(ref, n), "rb").read() for n in os.listdir(ref) if n.lower().endswith(".dat")}
-            out.append((f"game:{meta.get('title') or song}", files))
+            key = re.search(r"maps/([0-9a-f]+)", meta.get("referenceUrl") or "")
+            out.append((f"{kind}:{meta.get('title') or song}", key.group(1) if key else None, files))
     return out
 
 
@@ -824,7 +831,7 @@ def lit_only(game):
         prior = json.load(f)
     folders = [os.path.join(CACHE, d) for d in sorted(os.listdir(CACHE)) if os.path.isdir(os.path.join(CACHE, d))]
     cached = [{n: open(os.path.join(d, n), "rb").read() for n in os.listdir(d)} for d in folders]
-    cached += [files for _, files in game]
+    cached += [files for _, _, files in game]
     for env in ENVIRONMENTS:
         out = prior.get(env)
         if not out or not (out.get("groups") or out.get("basicLights")):
@@ -849,30 +856,36 @@ def lit_only(game):
 
 def main():
     ap = argparse.ArgumentParser(description="Survey how maps light each Beat Saber environment.")
-    ap.add_argument("per_env", nargs="?", type=int, default=14, help="BeatSaver maps per environment")
+    ap.add_argument("per_env", nargs="?", type=int, default=14,
+                    help="maps per environment the BeatSaver search fills up to (after the app's maps)")
     ap.add_argument("--lit-only", action="store_true", help="only (re)compute the lit shares")
     ap.add_argument("--app-data", default=os.path.join(ROOT, "src", "Abeat.Web", "data"),
                     help="the web app's data folder, for the game levels (skipped when missing)")
     ap.add_argument("--game", default=GAME_FOLDERS, help="regex on the app's folder paths of the game levels")
+    ap.add_argument("--curated", default=CURATED_FOLDERS, help="regex on the app's folder paths of curated maps")
     args = ap.parse_args()
     has_app = os.path.isfile(os.path.join(args.app_data, "folders.json"))
-    game = game_maps(args.app_data, args.game) if has_app and args.game else []
-    print(f"{len(game)} game levels", file=sys.stderr)
+    game = app_maps(args.app_data, args.game, "game") if has_app and args.game else []
+    curated = app_maps(args.app_data, args.curated, "curated") if has_app and args.curated else []
+    print(f"{len(game)} game levels, {len(curated)} curated maps in the app", file=sys.stderr)
     if args.lit_only:
-        return lit_only(game)
+        return lit_only(game + curated)
     per_env = args.per_env
     os.makedirs(CACHE, exist_ok=True)
     prior = {}
     for env in ENVIRONMENTS:
         st, used, official = Stats(), 0, 0
-        # every game level played in the environment, on top of the BeatSaver maps
-        for _, files in game:
+        # every game level and curated app map played in the environment; the search fills up to per_env
+        keys = set()
+        for kind, key, files in game + curated:
             best = richest(files, env)
             if best:
                 st.add(*best[1])
                 st.add_lit(lit_shares(best[2], best[3], best[1][0], bpm_of(files)))
-                official += 1
-        cands = candidates(env, per_env * 2)
+                used += 1
+                official += kind.startswith("game")
+                keys.add(key)
+        cands = [c for c in candidates(env, per_env * 2) if c[0] not in keys] if used < per_env else []
         # prefer maps without Chroma (its environment tricks change how groups are used)
         cands.sort(key=lambda c: c[2])
         for map_id, url, _ in cands:
@@ -892,7 +905,7 @@ def main():
                 used += 1
         prior[env] = summarize(env, st)
         g = prior[env].get("groups", {})
-        print(f"{env}: {st.maps} maps ({official} game levels), {len(g)} groups, basic {list(prior[env].get('basic', {}))}")
+        print(f"{env}: {st.maps} maps ({official} game levels, {used - official} curated / searched), {len(g)} groups, basic {list(prior[env].get('basic', {}))}")
     with open(OUT, "w") as f:
         json.dump(prior, f, indent=1)
     print(f"wrote {OUT}")

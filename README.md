@@ -212,7 +212,8 @@ map's own song and compares. Current results on 18 songs / 62 difficulties with 
 
 The environment layouts (`scripts/environment_prior.py`: which light groups, event types, axes,
 ranges, poses, mirror partners, how often each group is switched on and how the basic light types are used next to the groups that the game's own levels and curated maps use in each environment: every
-official level in the app's *Game levels* folders, plus BeatSaver maps read without downloading the audio) are
+official level in the app's *Game levels* folders and every map in its *Curated* and *Curated by environment* folders,
+filled up to 14 per environment with BeatSaver maps read without downloading the audio) are
 embedded as `environment-prior.json`; rerun the script when Beat Saber adds environments or more game levels are imported.
 Environments with fewer than 6 reference maps are never picked by *Auto* and sit in their own group of the
 environment picker (*Few reference maps*).
