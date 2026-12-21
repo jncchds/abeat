@@ -199,7 +199,8 @@ export interface DifficultyProfile { baseNps: number; maxNps: number; minGapSec:
 export type ProfileOverride = Partial<DifficultyProfile>
 
 /** A Beat Saber environment: classic lighting events or v3 light groups. */
-export interface EnvironmentEntry { id: string; name: string; system: 'Classic' | 'Groups' }
+/** `suggested` false: too few reference maps; Auto never picks it and the picker lists it apart. */
+export interface EnvironmentEntry { id: string; name: string; system: 'Classic' | 'Groups'; suggested: boolean }
 
 export interface Defaults { settings: GeneratorSettings; profiles: Record<string, DifficultyProfile>; environments: EnvironmentEntry[] }
 

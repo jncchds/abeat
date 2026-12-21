@@ -19,7 +19,7 @@ public static class MapEndpoints
         {
             settings = new GeneratorSettings(),
             profiles = Enum.GetValues<DifficultyName>().ToDictionary(d => d.ToString(), DifficultyProfile.Default),
-            environments = EnvironmentCatalog.All.Select(e => new { e.Id, e.Name, system = e.System.ToString() }),
+            environments = EnvironmentCatalog.All.Select(e => new { e.Id, e.Name, system = e.System.ToString(), e.Suggested }),
         });
 
         // the style prior's vocabularies (figures, moves, stacks, double shapes) for the Vocabulary page

@@ -388,7 +388,8 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    moddable Beat Saber (up to 1.40; GlassDesert stays the 90/360 one), each with a display name, a
    lighting system and a character (drive: band backbeat .. four-on-the-floor, intensity, darkness,
    typical BPM), plus the light layout learned by `scripts/environment_prior.py` into the embedded
-   `environment-prior.json`: for 14 well-rated (curated first; maps picked as style references, `PINNED`, before them, e.g. The Weeknd: 37114) maps per environment, read through
+   `environment-prior.json`: every official game level played in the environment (the app's `Game levels/*`
+   folders except Debug, `--app-data`; the developers' own v4 lightshows) plus, for 14 well-rated (curated first; maps picked as style references, `PINNED`, before them, e.g. The Weeknd: 37114) maps per environment, read through
    HTTP range requests (only the .dat files; cached in `work/env-survey`), the basic event types used
    by >= 15 % of maps with value ranges of the special ones, and per light group the share of maps
    lighting / rotating / translating it, the axes, 90th-percentile magnitudes (angles normalized to
@@ -462,7 +463,10 @@ buildings start lowered) and its mirror partner (the group that gets identical e
    grid beats with a kick, darkness from mean onset brightness 0.8 -> 0.64, intensity from BPM, loud
    share and drum rate) against each environment's character, tempo compared up to doubling, +0.25 for
    group environments and a small seed jitter so other seeds can land on another fitting one. Not
-   verified in game.
+   verified in game. Environments with fewer than 6 reference maps (`EnvironmentCatalog.FewMaps`, 15 of 46:
+   counted over the app's Curated maps, the game levels and the top 10 per environment of the top 500 curated
+   BeatSaver maps by rating, imported into the **Curated by environment** folder where that reached 6) are
+   never picked by Auto nor listed as suggestions (`Suggested` false); the picker lists them apart.
    **Colours** (`CoverPalette`, `CoverColors` on by default, `ColorOverrides`): the cover (decoded with
    StbImageSharp, sampled to ~96 px) is binned into 24 hues weighted by saturation x value (pixels under
    0.25 of either ignored; under 4 % colourful coverage keeps the game colours); the top hue and the top

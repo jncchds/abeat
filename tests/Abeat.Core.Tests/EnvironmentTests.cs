@@ -33,6 +33,22 @@ public class EnvironmentTests
     }
 
     [Fact]
+    public void AutoNeverPicksAnEnvironmentWithFewReferenceMaps()
+    {
+        Assert.False(EnvironmentCatalog.Find("MetallicaEnvironment")!.Suggested);
+        Assert.True(EnvironmentCatalog.Find("WeaveEnvironment")!.Suggested);
+        Assert.All(EnvironmentCatalog.FewMaps, id => Assert.NotNull(EnvironmentCatalog.Find(id)));
+        // every corner of the character space, every seed: the ranking holds only suggested environments
+        foreach (double drive in new[] { 0.0, 0.5, 1.0 })
+            foreach (double intensity in new[] { 0.0, 1.0 })
+                foreach (double dark in new[] { 0.0, 1.0 })
+                    foreach (double bpm in new[] { 90.0, 140.0, 175.0 })
+                        for (int seed = 1; seed <= 5; seed++)
+                            Assert.All(SongShape.RankEnvironments(new EnvironmentCharacter(drive, intensity, dark, bpm), seed),
+                                x => Assert.True(x.Env.Suggested, x.Env.Id));
+    }
+
+    [Fact]
     public void EveryGroupEnvironmentGetsALightshowOnItsOwnGroups()
     {
         var a = Drummed();
@@ -90,13 +106,14 @@ public class EnvironmentTests
     [Fact]
     public void TheBusiestRoleGoesToTheGroupMappersSwitchOnMostOften()
     {
-        // The Second: curated maps switch the runway lasers (2/3) on most often, so they carry the notes
-        // (left hand on 2)
+        // The Second: the group mappers switch on most often carries one hand's notes in full (the runway
+        // lasers 2/3 in BeatSaver maps; the game's own levels make the back lasers busier: 0 left, 1 right)
         var env = EnvironmentCatalog.Find("TheSecond")!;
-        Assert.Equal(2, env.Groups.Where(g => g.Color >= 0.3).MaxBy(g => g.Rate)!.Id);
+        var top = env.Groups.Where(g => g.Color >= 0.3).MaxBy(g => g.Rate)!;
         var d = Gen(Drummed(), "TheSecond").Difficulties[0].Map;
-        var runway = d.GroupLights.Where(x => x.Group == 2).Select(x => Math.Round(x.Beat, 4)).ToHashSet();
-        Assert.All(d.Notes.Where(n => n.Hand == Hand.Left), n => Assert.Contains(Math.Round(n.Beat, 4), runway));
+        var beats = d.GroupLights.Where(x => x.Group == top.Id).Select(x => Math.Round(x.Beat, 4)).ToHashSet();
+        Assert.Contains(new[] { Hand.Left, Hand.Right }, hand =>
+            d.Notes.Where(n => n.Hand == hand).Select(n => Math.Round(n.Beat, 4)).ToList() is { Count: > 0 } notes && notes.All(beats.Contains));
     }
 
     [Fact]
@@ -104,7 +121,9 @@ public class EnvironmentTests
     {
         var r = MapGenerator.Generate(Drummed(), new GeneratorSettings { Difficulties = [DifficultyName.Hard], Environment = "Weave", Modes = ["360Degree"] });
         Assert.Contains(r.Extra[0].Map.Lights, l => l.Type < 40);
-        Assert.DoesNotContain(r.Difficulties[0].Map.Lights, l => l.Type < 40);
+        // Standard keeps only Weave's own basic lights (the game's levels light type 4 next to the groups)
+        var own = EnvironmentCatalog.Find("Weave")!.BasicLights!.Select(b => b.Type).ToHashSet();
+        Assert.DoesNotContain(r.Difficulties[0].Map.Lights, l => l.Type < 40 && !own.Contains(l.Type));
     }
 
     [Fact]

@@ -134,14 +134,15 @@ public static class SongShape
     }
 
     /// <summary>The environment that suits the song best: closest character (tempo compared up to
-    /// doubling/halving), with group-lighting environments preferred for their richer lightshows. The seed
+    /// doubling/halving), with group-lighting environments preferred for their richer lightshows; environments with too few
+    /// reference maps (<see cref="EnvironmentCatalog.FewMaps"/>) are never picked. The seed
     /// nudges near-ties, so other seeds can land on another fitting environment.</summary>
     public static EnvironmentInfo PickEnvironment(SongAnalysis a, int seed) =>
         RankEnvironments(Character(a), seed).First().Env;
 
     public static IEnumerable<(EnvironmentInfo Env, double Score)> RankEnvironments(EnvironmentCharacter song, int seed) =>
         EnvironmentCatalog.All
-            .Where(e => e.System == LightingSystem.Groups || e.SurveyMaps > 0 || e.Id == "DefaultEnvironment")
+            .Where(e => e.Suggested && (e.System == LightingSystem.Groups || e.SurveyMaps > 0 || e.Id == "DefaultEnvironment"))
             .Select(e => (e, Score(song, e) + Jitter(seed, e.Id)))
             .OrderByDescending(x => x.Item2);
 

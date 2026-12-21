@@ -190,7 +190,8 @@ function Slider({ name, value, min, max, step, onCommit, hint }: SliderProps) {
 }
 
 /** Environment select: Auto (naming what it picks for this song), the song's best matches, then every
- * environment by lighting system. Older settings saved short names ("Default", "Pyro"). */
+ * environment by lighting system, and last the ones with too few reference maps for Auto. Older settings saved
+ * short names ("Default", "Pyro"). */
 function EnvironmentPicker({ value, environments, suggestions, onChange }: {
   value?: string
   environments: EnvironmentEntry[]
@@ -218,8 +219,11 @@ function EnvironmentPicker({ value, environments, suggestions, onChange }: {
               .map(e => <option key={`s-${e.id}`} value={e.id}>{e.name}</option>)}
           </optgroup>
         )}
-        <optgroup label="Group lights">{environments.filter(e => e.system === 'Groups').map(option)}</optgroup>
-        <optgroup label="Classic lights">{environments.filter(e => e.system === 'Classic').map(option)}</optgroup>
+        <optgroup label="Group lights">{environments.filter(e => e.system === 'Groups' && e.suggested !== false).map(option)}</optgroup>
+        <optgroup label="Classic lights">{environments.filter(e => e.system === 'Classic' && e.suggested !== false).map(option)}</optgroup>
+        {environments.some(e => e.suggested === false) && (
+          <optgroup label="Few reference maps (never picked by Auto)">{environments.filter(e => e.suggested === false).map(option)}</optgroup>
+        )}
         {current !== 'Auto' && !byId.has(current.toLowerCase()) && <option value={current}>{current}</option>}
       </select>
     </label>

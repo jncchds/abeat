@@ -57,10 +57,12 @@ public sealed record EnvironmentCharacter(double Drive, double Intensity, double
 /// <param name="TranslationEase">Median length (beats) of their eased light group moves.</param>
 /// <param name="BasicLights">Basic light types curated maps light next to the groups (group environments).</param>
 /// <param name="Steps">Step types curated maps pulse next to the groups (group environments).</param>
+/// <param name="Suggested">Whether Auto may pick it and the song's suggestions list it: false for the
+/// environments with too few reference maps (<see cref="EnvironmentCatalog.FewMaps"/>).</param>
 public sealed record EnvironmentInfo(string Id, string Name, LightingSystem System, EnvironmentCharacter Character,
     IReadOnlySet<int> BasicTypes, IReadOnlyList<LightGroupInfo> Groups, int SurveyMaps, IReadOnlyDictionary<int, int[]> BasicValues,
     double? RotationEase = null, double? TranslationEase = null, IReadOnlyList<BasicLightInfo>? BasicLights = null,
-    IReadOnlyList<StepTypeInfo>? Steps = null)
+    IReadOnlyList<StepTypeInfo>? Steps = null, bool Suggested = true)
 {
     public bool Has(int basicType) => BasicTypes.Contains(basicType);
 
@@ -124,6 +126,16 @@ public static class EnvironmentCatalog
         ("ProdigyEnvironment", "The Prodigy", LightingSystem.Groups, new(0.9, 0.9, 0.8, 140)),
     ];
 
+    /// <summary>Environments with fewer than 6 reference maps among the app's Curated maps, the game levels and the
+    /// top 500 curated BeatSaver maps (top 10 per environment imported where that reaches 6, 2026-12-21): still
+    /// selectable by hand, but Auto never picks them and the picker lists them apart.</summary>
+    public static readonly IReadOnlySet<string> FewMaps = new HashSet<string>
+    {
+        "BritneyEnvironment", "CrabRaveEnvironment", "DaftPunkEnvironment", "GreenDayEnvironment", "GreenDayGrenadeEnvironment",
+        "HipHopEnvironment", "InterscopeEnvironment", "KDAEnvironment", "LinkinParkEnvironment", "MetallicaEnvironment",
+        "Monstercat2Environment", "ProdigyEnvironment", "RocketEnvironment", "SkrillexEnvironment", "TheRollingStonesEnvironment",
+    };
+
     static readonly int[] ClassicDefault = [0, 1, 2, 3, 4, 8, 9, 12, 13];
 
     static readonly Lazy<IReadOnlyList<EnvironmentInfo>> AllLazy = new(Load);
@@ -173,7 +185,8 @@ public static class EnvironmentCatalog
                 ? (p?.Steps ?? []).Select(kv => new StepTypeInfo(int.Parse(kv.Key), kv.Value.Share, kv.Value.Rate, kv.Value.Low, kv.Value.High))
                     .OrderBy(x => x.Type).ToList()
                 : [];
-            list.Add(new EnvironmentInfo(id, name, sys, c, basic, groups, p?.Maps ?? 0, values, p?.RotationEase, p?.TranslationEase, basicLights, steps));
+            list.Add(new EnvironmentInfo(id, name, sys, c, basic, groups, p?.Maps ?? 0, values, p?.RotationEase, p?.TranslationEase, basicLights, steps,
+                !FewMaps.Contains(id)));
         }
         return list;
     }

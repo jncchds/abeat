@@ -1,6 +1,6 @@
 # Release notes
 
-## v0.3.5 — 2026-11-23
+## v0.3.5 — 2026-12-21
 
 - **Calm parts rest**: abeat no longer keeps the note rate through calm stretches. A note needs a sound about as clear as the song's typical note, and the beat fill that padded quiet bars only runs in loud ones, so pads, held vocals and breakdowns get few or no notes, as in human maps. On 32 songs (taps off) about 8 % of bars are now nearly empty (human maps 7 %, before 4 %); timing match with human maps 0.647 -> 0.644 together with melody focus. New setting **calm** (default 0.5, 0 = the old behaviour).
 - **The main part is never calm**: notes on the melody line or the vocals are exempt from the calm rule, so a quiet solo violin or a soft vocal keeps its notes and only filler rests. On the 174 vocabulary songs, nearly empty bars 5.2 -> 3.9 % (human maps 5.0 %); Lindsey Stirling's Untamed and Monday Not Sick Anymore 13-15 -> 9 % (human 6 %).
@@ -13,6 +13,8 @@
 - Dragons 2 lighting review: how far a light group moves is now the typical map's range, not the range of all keyframes pooled, so one map that parks Dragons 2's underground at 69 (35x its limits) in more keyframes than all other maps together no longer sets its travel (0-69 -> 0-2). The environment survey was rerun on today's BeatSaver ratings, which also refreshes the other environments' layouts.
 - `abeat bench --layers f`: per onset layer (melody, vocals, other, drums, bass...), how many of its onsets have a map note and how many notes sit on one of its onsets, for the human and the generated map.
 - **Song audio is stored once**: saved versions no longer keep their own copy of the song and a zip with another copy. Zips (download, ArcViewer, playlists) are put together when asked for, and a version made before a re-analysis moved the beat grid keeps the one earlier song file it needs. On first start the old copies are removed (about 4.2 GB of the 15 GB of song data here). A re-analysis moves the cached stems and download instead of copying them. `scripts/style_prior.py --corpus` learns from the app's Curated folder, so the separate map downloads are no longer needed.
+- **Lighting learns from the game's own levels**: the environment survey now reads every official level in the app's *Game levels* folders (165 levels, all packs and OSTs) on top of 14 BeatSaver maps per environment, e.g. Linkin Park 2 33 maps (19 game levels), Dragons 2 27, Coldplay 26. The game's v4 files leave out default fields; the reader no longer skips them.
+- **Auto skips environments with few reference maps**: 15 environments with fewer than 6 reference maps (Curated, game levels and the top 10 per environment of the top 500 curated BeatSaver maps, 84 of which are now in the new **Curated by environment** folder) are never picked by *Auto* or suggested, and the environment picker lists them in their own group, *Few reference maps*.
 
 ## v0.3.4 — 2026-10-22
 
