@@ -15,15 +15,17 @@ for d in /data /models /runtime; do
   if [ "$(id -u)" = 0 ] && [ "$(stat -c %u "$d")" != "$uid" ]; then chown "$uid:$gid" "$d"; fi
 done
 
-as_user() {
-  if [ "$(id -u)" = 0 ]; then
-    # keep access to GPU device nodes (render/video groups of /dev/kfd and /dev/dri/*)
-    groups=$(stat -c %g /dev/kfd /dev/dri/* 2>/dev/null | sort -u | paste -sd, - || true)
-    setpriv --reuid "$uid" --regid "$gid" ${groups:+--groups "$groups"} ${groups:---clear-groups} "$@"
-  else
-    "$@"
-  fi
-}
+# setpriv arguments to drop root (empty when not root): keep access to GPU device nodes (render/video groups
+# of /dev/kfd and the /dev/dri character devices; never root's group, which /dev/dri/by-path and similar folders
+# carry), since the server starts the analysis worker
+priv=()
+if [ "$(id -u)" = 0 ]; then
+  groups=$(find /dev/kfd /dev/dri -maxdepth 1 -type c -printf '%G\n' 2>/dev/null | grep -vx 0 | sort -u | paste -sd, - || true)
+  priv=(setpriv --reuid "$uid" --regid "$gid")
+  if [ -n "$groups" ]; then priv+=(--groups "$groups"); else priv+=(--clear-groups); fi
+fi
+
+as_user() { ${priv[@]+"${priv[@]}"} "$@"; }
 
 export HOME=/runtime/home TORCH_HOME=/models/torch HF_HOME=/models/hf XDG_CACHE_HOME=/models/cache \
        ABEAT_SEPARATOR_MODELS=/models/separator NUMBA_CACHE_DIR=/runtime/numba \
@@ -34,7 +36,4 @@ as_user mkdir -p "$HOME" /runtime/arcviewer
 rm -f /runtime/status.json
 as_user uv run --no-project --python 3.12 /opt/abeat/docker/provision.py &
 
-if [ "$(id -u)" = 0 ]; then
-  exec setpriv --reuid "$uid" --regid "$gid" --clear-groups dotnet /opt/abeat/app/Abeat.Web.dll "$@"
-fi
-exec dotnet /opt/abeat/app/Abeat.Web.dll "$@"
+exec ${priv[@]+"${priv[@]}"} dotnet /opt/abeat/app/Abeat.Web.dll "$@"
