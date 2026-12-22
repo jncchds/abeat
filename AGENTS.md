@@ -381,8 +381,11 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    drops flash every light (white only where the environment's lightshows flash white on drops, `DropWhite` >= 0.5;
    classic maps never do: the section colours), zoom the rings and switch the boost on for two bars.
    **Music profile** (`LightMusicProfile`, `env.Lighting`, embedded `light-music-prior.json` from
-   `scripts/light_music_survey.py`): every light event of the game levels and curated maps the app holds (304 maps with an
-   analysed song, hardest Standard difficulty, maps with BPM changes skipped) is put in its song's context: section
+   `scripts/light_music_survey.py`): every light event of the game levels and curated maps the app holds (337 maps with an
+   analysed song, hardest Standard difficulty; beats timed by the map's own tempo map, `environment_prior.TempoMap`:
+   BPMInfo.dat regions, BPM events, else the info BPM: the official v4 levels pin beats to samples in BPMInfo.dat, and
+   their info BPM alone put lights up to ~300 ms off, so until 2026-12-22 the survey mis-timed many game levels and
+   skipped the 33 maps with BPM changes) is put in its song's context: section
    class (`LightClass`: energy relative to the loudest section, quiet < 0.6, mid, loud >= 0.85; build-up = the 16 beats
    before a drop, drop = its first bar; drops as `SongShape.Drops`) and place in the beat. Per environment and class
    (medians over maps): colour events per beat, lit share, white share of lights switched on, strobe share (beats with a
@@ -408,6 +411,20 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    0.23-0.38 (before 0.55-1.27), moves per bar 9-21 / 13-22 outside drops. Still apart: group colour events per beat
    ~1.5x human, and each moving group keys every ~8 beats, mostly on downbeats, where human maps move fewer groups
    at a time every 1-2 beats.
+   **Timing check** (`scripts/timing_check.py`, `work/timing-check/{songs.csv,summary.txt}`, `--song RE` lists one
+   song's boundaries): the analysis' beat grid, downbeats and sections against the 337 human reference maps, whose
+   grid (offset tuned by ear) and lightshow (parts lit by hand) are a reference independent of the generator.
+   Grid: each analysis beat against the nearest human grid line; a referee scores both grids by kicks (drum layer)
+   and mix onset strength within 35 ms. Bar phase: analysis downbeats in human beats mod 4, against the phase the
+   human lightshow changes scenes on. Sections: the human lightshow's own novelty (checkerboard over per-beat events
+   per light, colour mix, boost; no smoothing) peaks near each analysis section start, against other downbeats as
+   the base rate. First run (2026-12-22): grids agree (median +7 ms analysis later, 80 % of beats within 20 ms; the
+   10 constant offsets of 80-300 ms are mapper grids a fraction of a beat off, the analysis grid sits on the kicks in
+   all 10, and the human notes still land on analysis onsets within 4 ms); downbeats agree with the human bar in
+   173 of 192 maps whose scenes sit on their beat 0 (shifted by whole beats in ~12 at the same tempo, e.g. Houdini,
+   The Greatest Show, Burn Like Fire, RATATATA); sections are the weak link: the strongest human lightshow change
+   within 8 beats is on an analysis section start 21 % of the time (other downbeats 8 %), a bar off 33 %, beats off
+   46 %.
    **Outro** (`SongShape.Outro`, all lightshows): from two beats after the last note the stage holds in the last
    section's colour (classic back lasers / rings at full level, the rest at 0.6; the group ambient wash full, other
    lit units half; basic light types full) at 0.8 x the music's energy (checked every two beats, >= 0.15 at the

@@ -229,6 +229,11 @@ under three analysed maps blend their own maps with their lighting system's medi
 without the song (BeatSaver maps in the survey cache). `gen` regenerates every reference song in its environment
 and `compare` prints human and generated lightshows side by side.
 
+`scripts/timing_check.py` checks the analysis against the same human maps: whether the beat grid sits where the
+mapper's grid does (and, where they disagree, which one lands on the kicks), whether the downbeats agree with the
+mapper's bars, and whether the section starts fall where the human lightshow changes scene. It writes
+`work/timing-check/songs.csv` and `summary.txt`; `--song <title>` lists one song's boundaries with timestamps.
+
 The style prior (`scripts/style_prior.py`: cell and direction shares, figure and double-shape
 vocabularies per difficulty) is learned from the curators' playlist
 [Curators' Favorites of 2025](https://beatsaver.com/playlists/1116456) plus map 37114:

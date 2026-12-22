@@ -650,6 +650,70 @@ def bpm_of(files):
     return info.get("_beatsPerMinute") or (info.get("audio") or {}).get("bpm") or 120
 
 
+class TempoMap:
+    """A map's beat <-> song second mapping (seconds of the map's own audio, beat 0 at 0 s), from the first that
+    applies: the v4 audio data file (BPMInfo.dat regions: beat spans pinned to sample spans, as the official
+    levels time themselves; their info BPM alone puts beats up to ~300 ms off), v3 bpmEvents, v2 BPM events
+    (type 100, unless the map uses _BPMChanges), else the info BPM. Like MapReader / TempoMap in Abeat.Core."""
+
+    def __init__(self, anchors, bpm):
+        self.anchors = anchors        # [(beat, sec, sec per beat)], sorted, the first at beat 0
+        self.bpm = bpm                # the info BPM
+
+    @classmethod
+    def of(cls, files, j=None):
+        f = ci(files)
+        info = json.loads(f["info.dat"].decode("utf-8-sig"))
+        bpm = bpm_of(files)
+        changes = []
+        if j is not None:
+            v = str(j.get("version") or j.get("_version") or "2")
+            if v.startswith("3"):
+                changes = [(e.get("b", 0), e.get("m")) for e in j.get("bpmEvents", [])]
+            elif v.startswith("2") and not (j.get("_customData") or {}).get("_BPMChanges"):
+                changes = [(e.get("_time", 0), e.get("_floatValue")) for e in j.get("_events", []) if e.get("_type") == 100]
+        changes = sorted((b, m) for b, m in changes if m and m > 0)
+        if changes:
+            if changes[0][0] > 0:
+                changes.insert(0, (0.0, bpm))
+            anchors, t = [], 0.0
+            for k, (b, m) in enumerate(changes):
+                if k:
+                    pb, pm = changes[k - 1]
+                    t += (b - pb) * 60 / pm
+                anchors.append((b, t, 60 / m))
+            return cls(anchors, bpm)
+        ad = (info.get("audio") or {}).get("audioDataFilename")
+        if ad and ad.lower() in f:
+            a = json.loads(f[ad.lower()].decode("utf-8-sig"))
+            freq = a.get("songFrequency") or 44100
+            regs = sorted((r.get("sb", 0), r.get("eb", 0), r.get("si", 0), r.get("ei", 0)) for r in a.get("bpmData", []))
+            regs = [r for r in regs if r[1] > r[0] and r[3] > r[2]]
+            if regs:
+                return cls([(sb, si / freq, (ei - si) / freq / (eb - sb)) for sb, eb, si, ei in regs], bpm)
+        return cls([(0.0, 0.0, 60 / bpm)], bpm)
+
+    def sec(self, beat):
+        a = self.anchors[0]
+        for x in self.anchors:
+            if x[0] > beat:
+                break
+            a = x
+        return a[1] + (beat - a[0]) * a[2]
+
+    def beat(self, sec):
+        a = self.anchors[0]
+        for x in self.anchors:
+            if x[1] > sec:
+                break
+            a = x
+        return a[0] + (sec - a[1]) / a[2]
+
+    @property
+    def constant(self):
+        return len(self.anchors) == 1 and self.anchors[0][1] == 0 and abs(self.anchors[0][2] * self.bpm - 60) < 1e-6
+
+
 def parse(j, ls):
     v = str(j.get("version") or j.get("_version") or "2")
     if v.startswith("2"):

@@ -143,18 +143,6 @@ def light_events(j, ls, classic):
     return out
 
 
-def bpm_changes(j, ls, info_bpm):
-    v = str(j.get("version") or j.get("_version") or "2")
-    if v.startswith("2"):
-        vals = [e.get("_BPM") or e.get("_bpm") for e in j.get("_BPMChanges", [])]
-        vals += [e.get("_floatValue") for e in j.get("_events", []) if e.get("_type") == 100]
-    elif v.startswith("3"):
-        vals = [e.get("m") for e in j.get("bpmEvents", [])]
-    else:
-        vals = []
-    return any(x and abs(x - info_bpm) > 0.01 for x in vals)
-
-
 def note_beats(j):
     bs = [n.get("_time", 0) for n in j.get("_notes", []) if n.get("_type", 0) != 3]
     bs += [n.get("b", 0) for n in j.get("colorNotes", [])]
@@ -280,15 +268,15 @@ class NullContext:
     of the map's grid, no sections or drops."""
     secs, drops = [], []
 
-    def __init__(self, bpm, offset=0.0):
-        self.bpm, self.offset = bpm, offset
+    def __init__(self, tm, offset=0.0):
+        self.tm, self.offset = tm, offset
 
     def cls(self, t):
         return "loud"
 
     def is_downbeat(self, t, tol=0.06):
-        b = (t - self.offset) * self.bpm / 60
-        return abs(b / 4 - round(b / 4)) * 4 < tol * self.bpm / 60
+        b = self.tm.beat(t - self.offset)
+        return abs(b / 4 - round(b / 4)) * 4 < tol * self.tm.bpm / 60
 
 
 def phase(beat, t, ctx):
@@ -307,9 +295,10 @@ def phase(beat, t, ctx):
 
 # ---------------------------------------------------------------- per-map measures
 
-def measure(events, notes, bpm, offset, ctx, classic):
-    """Per-class measures of one map. Time of beat b: b * 60 / bpm + offset."""
-    sec = lambda b: b * 60 / bpm + offset
+def measure(events, notes, tm, offset, ctx, classic):
+    """Per-class measures of one map. Time of beat b: tm.sec(b) + offset (tm: the map's ep.TempoMap)."""
+    sec = lambda b: tm.sec(b) + offset
+    bpm = tm.bpm
     first, last = (notes[0], notes[-1]) if notes else (0, 0)
     if last - first < 32:
         return None
@@ -507,7 +496,7 @@ def measure(events, notes, bpm, offset, ctx, classic):
     # section starts and drops: how many lights change at once
 
     def hits_at(t):
-        b0 = (t - offset) * bpm / 60
+        b0 = tm.beat(t - offset)
         return len({e[1] for e in play if e[2] in ("color", "move") and abs(e[0] - b0) <= 0.125})
 
     sec_starts = [s["start"] for s in ctx.secs[1:] if sec(first) < s["start"] < sec(last)]
@@ -519,7 +508,7 @@ def measure(events, notes, bpm, offset, ctx, classic):
         res["drop_hit"] = sum(hits_at(t) >= 3 for t in drops) / len(drops)
 
         def white_at(t):
-            b0 = (t - offset) * bpm / 60
+            b0 = tm.beat(t - offset)
             return any(e[2] == "color" and e[3][1] == 2 and e[3][0] > ep.LIT and abs(e[0] - b0) <= 0.5 for e in play)
         res["drop_white"] = sum(white_at(t) for t in drops) / len(drops)
     res["lights"] = chan_count
@@ -574,17 +563,15 @@ def survey_one(song, label, files, ap, gen_dir=None):
         if not picked:
             return None
         j, ls, diff = picked
-        bpm, offset = ep.bpm_of(gfiles), 0.0
+        tm, offset = ep.TempoMap.of(gfiles, j), 0.0
     else:
         picked = pick_difficulty(files, env)
         if not picked:
             return None
         j, ls, diff = picked
-        bpm, offset = ep.bpm_of(files), a["audio"].get("padSec", 0)
-        if bpm_changes(j, ls, bpm):
-            return None
+        tm, offset = ep.TempoMap.of(files, j), a["audio"].get("padSec", 0)
     evs = light_events(j, ls, classic)
-    m = measure(evs, note_beats(j), bpm, offset, ctx, classic)
+    m = measure(evs, note_beats(j), tm, offset, ctx, classic)
     if not m:
         return None
     return {"song": song, "label": label, "env": env, "diff": diff, "m": m}
@@ -822,9 +809,9 @@ def flat_survey():
             if not picked:
                 continue
             j, ls, _ = picked
-            bpm = ep.bpm_of(files)
+            tm = ep.TempoMap.of(files, j)
             classic = ep.ENVIRONMENTS.index(env) < ep.ENVIRONMENTS.index("WeaveEnvironment")
-            m = measure(light_events(j, ls, classic), note_beats(j), bpm, 0.0, NullContext(bpm), classic)
+            m = measure(light_events(j, ls, classic), note_beats(j), tm, 0.0, NullContext(tm), classic)
         except Exception as ex:  # noqa: BLE001
             print(f"skip {key}: {ex}", file=sys.stderr)
             continue
