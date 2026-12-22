@@ -1,6 +1,6 @@
 # Release notes
 
-## v0.3.5 — 2026-12-22
+## v0.4.0 — 2026-12-22
 
 - **Lighting survey times the game levels right**: the official levels pin their beats to the audio in BPMInfo.dat, and the survey read only their BPM, so their lights were placed up to 300 ms off (e.g. Dancing's Not A Crime, Enemy); maps with BPM changes were skipped. Both now go by the map's own tempo, the survey covers 337 maps (was 304), and the lighting prior was learned again from it.
 - `scripts/timing_check.py`: checks the analysis (beat grid, downbeats, sections) against the 337 human reference maps. First run: the beat grid agrees with the mappers' (80 % of beats within 20 ms; in the 10 songs where the grids differ by a constant offset, the mapper's grid is the one that is off). Downbeats agree with the mapper's bars in 173 of 192 maps. Sections are the weak link: the human lightshow changes scene right on an analysis section start only 21 % of the time (other downbeats: 8 %).
