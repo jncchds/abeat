@@ -173,9 +173,12 @@ for playing it the way its first occurrence was played, so a returning chorus br
 in EDM-style stages, a band with a backbeat in the rock ones, dark songs in darker places. Classic
 environments get classic lights (section palettes, note flashes, drum-driven lasers and rings, plus their
 extra lasers and moving set pieces); Weave and later get a v3 group lightshow laid out from how curated
-maps use that environment's light groups, with lights that turn and move: they drift in quiet parts,
-swing on the bars when it gets loud, fold together over a build-up and burst open in white on the drop,
-and one group follows the melody; runways and floors that mappers keep lit glow between flashes. Colours come from the cover art (sabers, walls, and lights in their own hues; the boost lights that flash
+maps use that environment's light groups, with lights that turn and move, landing on the beat, and burst open on
+the drop, and one group follows the melody; runways and floors that mappers keep lit glow between flashes.
+How the lights behave in quiet, mid and loud parts, build-ups and drops follows that environment's human
+lightshows: how long lights stay lit, how much white, where they strobe, how often colours swap, how often and how
+far things move (classic stages: hits fade out and the rings keep turning; white flashes on drops only where the
+environment's maps use them). Colours come from the cover art (sabers, walls, and lights in their own hues; the boost lights that flash
 up on drops wear the note colours); after the last note the lights dim with the outro instead of cutting out;
 **Detect** copies them into the settings, where any of them can be changed by hand. Click the cover on a
 song page to replace it with your own image. `--modes onesaber,90,360` adds One
@@ -217,6 +220,14 @@ filled up to 14 per environment with BeatSaver maps read without downloading the
 embedded as `environment-prior.json`; rerun the script when Beat Saber adds environments or more game levels are imported.
 Environments with fewer than 6 reference maps are never picked by *Auto* and sit in their own group of the
 environment picker (*Few reference maps*).
+
+How the lightshows follow the music (`scripts/light_music_survey.py`) is learned from the same game levels and
+curated maps, each lined up with its song's analysis: per environment and section class (quiet / mid / loud,
+build-up, drop) the colour events per beat, lit and white shares, strobes, colour swaps, how lights are switched
+(on / flash / fade / off), move cadence and reach. It is embedded as `light-music-prior.json`; environments with
+under three analysed maps blend their own maps with their lighting system's median, scaled by their style measured
+without the song (BeatSaver maps in the survey cache). `gen` regenerates every reference song in its environment
+and `compare` prints human and generated lightshows side by side.
 
 The style prior (`scripts/style_prior.py`: cell and direction shares, figure and double-shape
 vocabularies per difficulty) is learned from the curators' playlist

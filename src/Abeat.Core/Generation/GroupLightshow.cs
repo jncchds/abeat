@@ -59,6 +59,11 @@ public static class GroupLightshow
         var drops = dropTimes.Select(t => Math.Round(a.SecondsToBeat(t))).ToList();
         var builds = SongShape.BuildUps(a, dropTimes);
         bool InBuild(double b) => builds.Any(x => b >= x.Start && b < x.Drop);
+        var prof = env.Lighting;
+        var cls = LightingGenerator.Classifier(a, dropTimes, maxEnergy);
+        // human lightshows keep a light's colour for bars and vary it with white where the environment uses white
+        // (Dragons 2, Weave: about a fifth of the lights switched on), rarely swapping the two colours
+        int Accent(int color, double beat) => prof.UsesWhite(cls(beat)) ? White : color;
 
         void Light(Unit? u, double beat, Func<int, LightBox> box)
         {
@@ -88,10 +93,11 @@ public static class GroupLightshow
                 int bar = 0;
                 foreach (var db in downbeats.Where(b => b >= b0 - 0.01 && b < b1 - 0.01 && !InBuild(b)))
                 {
-                    Light(For(Role.Chase), db, _ => Flash(bar % 2 == 0 ? color : other, 1, 1, spread: 1, reverse: bar++ % 2 == 1));
+                    int cc = bar % 2 == 0 ? color : Accent(color, db);
+                    Light(For(Role.Chase), db, _ => Flash(cc, 1, 1, spread: 1, reverse: bar++ % 2 == 1));
                     int n = downbeats.IndexOf(db);
                     foreach (var x in extras.Where(x => n % x.Every == x.Phase))
-                        Light(x.Unit, db, side => Flash((n / x.Every + side) % 2 == 0 ? color : other, 1, 1, spread: 1, reverse: (n / x.Every + side) % 2 == 1));
+                        Light(x.Unit, db, side => Flash((n / x.Every + side) % 2 == 0 ? color : Accent(color, db), 1, 1, spread: 1, reverse: (n / x.Every + side) % 2 == 1));
                 }
             }
 
@@ -115,7 +121,7 @@ public static class GroupLightshow
                         case 'h' when rel >= 0.7 && b - lastHat >= 0.25:
                             lastHat = b;
                             int part = hatPart++ % 4;
-                            Light(For(Role.Hats), b, side => Flash(other, 0.3 + 0.3 * o.S, 0.25, sections: 4, part: side == 0 ? part : 3 - part));
+                            Light(For(Role.Hats), b, side => Flash(Accent(other, b), 0.3 + 0.3 * o.S, 0.25, sections: 4, part: side == 0 ? part : 3 - part));
                             break;
                     }
                 }
@@ -140,27 +146,41 @@ public static class GroupLightshow
             for (double b = bu.Start; b < bu.Drop - 0.01; i++)
             {
                 double prog = (b - bu.Start) / len;
-                double step = prog < 0.5 ? 2 : prog < 0.75 ? 1 : 0.5;
+                double step = prog < 0.5 ? 2 : 1;
                 if (len < 8) step /= 2;
-                int c = i % 2 == 0 ? Blue : Red;
+                int sc = a.Sections.Count > 0 ? labelColor.GetValueOrDefault(a.SectionAt(a.BeatToSeconds(b)).Label, Blue) : Blue;
+                int c = i % 2 == 0 ? sc : Accent(sc, b);
                 Light(For(Role.Chase), b, side => Flash(c, 0.5 + 0.7 * prog, step, spread: step, reverse: (i + side) % 2 == 1));
                 foreach (var x in extras.Where(x => i % x.Every == x.Phase))
                     Light(x.Unit, b, side => Flash(c, 0.5 + 0.7 * prog, step, spread: step, reverse: (i + side) % 2 == 1));
                 b += step;
             }
-            Light(For(Role.Ambient), bu.Start, _ => new LightBox(1, 0, false, 0, 0, [new(0, White, 0.1), new(len, White, 1, Transition: 1, Strobe: 4)]));
+            double rise = len * 0.75;
+            Light(For(Role.Ambient), bu.Start, _ => new LightBox(1, 0, false, 0, 0,
+                [new(0, White, 0.1), new(rise, White, 0.5, Transition: 1), new(len, White, 1, Transition: 1, Strobe: 4)]));
         }
-        // drops: everything flashes white and settles into the section colour
+        // drops: everything flashes (white where the environment's lightshows flash white on drops) and settles
+        // into the section colour
         foreach (var d in drops)
         {
             int c = a.Sections.Count > 0 ? labelColor.GetValueOrDefault(a.SectionAt(a.BeatToSeconds(d) + 0.1).Label, Blue) : Blue;
+            int flash = prof.DropWhite >= 0.5 ? White : c;
             foreach (var u in units)
-                Light(u, d, _ => new LightBox(1, 0, false, 0.5, 0, [new(0, White, 1.5), new(2, c, 0.6, Transition: 1)]));
+                Light(u, d, _ => new LightBox(1, 0, false, 0.5, 0, [new(0, flash, 1.5), new(2, c, 0.6, Transition: 1)]));
         }
 
         // notes flash their hand's half (or their hand's group of a pair) in the saber colour
+        // as many notes as human lightshows light in each class (about four in five), every note's hand alternately skipped
+        var noteAcc = new Dictionary<LightClass, double>();
+        bool Lit(double beat)
+        {
+            var c = cls(beat);
+            double acc = noteAcc.GetValueOrDefault(c) + Math.Clamp(prof[c].NoteLit, 0.5, 1);
+            noteAcc[c] = acc >= 1 ? acc - 1 : acc;
+            return acc >= 1;
+        }
         if (For(Role.Notes) is { } notes)
-            foreach (var n in map.Notes)
+            foreach (var n in map.Notes.Where(n => Lit(n.Beat)))
             {
                 int c = n.Hand == Hand.Left ? Red : Blue;
                 if (notes.Groups.Length == 2) lights.Add(new LightGroupEvent(n.Beat, notes.Groups[(int)n.Hand].Id, [Flash(c, 1, 0.5)]));
@@ -171,14 +191,15 @@ public static class GroupLightshow
         foreach (var e in melody)
         {
             double hold = Math.Clamp(a.SecondsToBeat(e.Time + Math.Max(0.2, e.Sustain)) - e.Beat, 0.25, 4);
-            int c = pitch(e) > 0 ? Blue : Red;
+            int sc = a.Sections.Count > 0 ? labelColor.GetValueOrDefault(a.SectionAt(e.Time).Label, Blue) : Blue;
+            int c = pitch(e) > 0 ? (prof.UsesWhite(cls(e.Beat)) ? White : sc) : sc;
             Light(For(Role.Melody), e.Beat, side => new LightBox(1, 0, side == 1, 0.5, 0.5, [new(0, c, 0.4 + 0.6 * e.Intensity), new(hold, c, 0, Transition: 1)]));
         }
 
         Glow(a, lights, units.Where(u => u != For(Role.Ambient)), end, maxEnergy, labelColor);
         int outroColor = map.Notes.Count > 0 && a.Sections.Count > 0
             ? labelColor.GetValueOrDefault(a.SectionAt(a.BeatToSeconds(end - 2)).Label, Blue) : Blue;
-        Motion(a, map, env, end, maxEnergy, downbeats, drops, builds, melody);
+        Motion(a, map, env, end, maxEnergy, downbeats, drops, builds, melody, cls);
         Accents(a, map, Pair(accents), end, maxEnergy, downbeats, drops);
         Steps(a, map, env, end, maxEnergy, downbeats, drops, builds);
         BasicLights(a, map, env, end, maxEnergy, drops, labelColor);
@@ -407,8 +428,26 @@ public static class GroupLightshow
     /// partners get identical events (the game mirrors the other side). With two or more rotating units the
     /// most often turned one traces the melody instead: higher sounds turn it further from home.</summary>
     static void Motion(SongAnalysis a, DifficultyMap map, EnvironmentInfo env, double end, double maxEnergy,
-        List<double> downbeats, List<double> drops, List<BuildUp> builds, List<RhythmEvent> melody)
+        List<double> downbeats, List<double> drops, List<BuildUp> builds, List<RhythmEvent> melody, Func<double, LightClass> cls)
     {
+        var prof = env.Lighting;
+        double channels = 1; // keyframe channels of all moving groups, counted below
+        // the beats a moving group swings on in a section: from its first downbeat, every power of two of beats
+        // near the human lightshows' keyframe gap for that class (falling back to the curated maps' turn rate),
+        // the move easing in to arrive on the beat as mappers key it
+        List<double> SwingBeats(double b0, double b1, double? learned, double fallbackBars)
+        {
+            double first = downbeats.FirstOrDefault(b => b >= b0 - 0.01 && b < b1 - 0.01, b0);
+            var c = cls(first + 0.01);
+            double gap = learned is > 0 ? learned.Value : fallbackBars * 4;
+            // all moving groups together key no more moves per beat than the human lightshows do in this class
+            if (prof[c].MoveRate > 0) gap = Math.Max(gap, channels / prof[c].MoveRate);
+            double step = Math.Clamp(Math.Pow(2, Math.Round(Math.Log2(gap))), 0.5, 16);
+            if (c == LightClass.Quiet) step = Math.Max(step, 2);
+            var outp = new List<double>();
+            for (double b = first; b < b1 - 0.01; b += step) outp.Add(b);
+            return outp;
+        }
         var rotating = MotionUnits(env.Groups.Where(g => g.Rotation >= 0.3 && g.RotationAxes.Length > 0))
             .OrderByDescending(u => u.Groups[0].Rotation).ThenBy(u => u.Groups[0].Id).ToList();
         var moving = MotionUnits(env.Groups.Where(g => g.Translation >= 0.3 && g.TranslationAxes.Length > 0))
@@ -421,6 +460,10 @@ public static class GroupLightshow
         // swings and pumps take as long as curated maps' eased moves in this environment
         double turn = Math.Clamp(env.RotationEase ?? 1, 0.25, 4), push = Math.Clamp(env.TranslationEase ?? 1, 0.25, 4);
         double start = a.Sections.Count > 0 ? Math.Max(0, Math.Round(a.SecondsToBeat(a.Sections[0].Start))) : 0;
+        // keyframe channels: each group of a rotating unit on its main axis plus, every other swing, its further
+        // axes; each group of a moving unit on every axis
+        channels = Math.Max(1, rotating.Sum(u => u.Groups.Length * (1 + 0.5 * u.Groups[0].RotationAxes.Skip(1).Count(ax => u.Groups[0].PosesOn(ax) is { Length: > 0 })))
+            + moving.Sum(u => u.Groups.Length * u.Groups[0].TranslationAxes.Length));
 
         foreach (var (u, ui) in rotating.Select((u, i) => (u, i)))
         {
@@ -463,48 +506,39 @@ public static class GroupLightshow
                     double b0 = Math.Round(a.SecondsToBeat(sec.Start)), b1 = a.SecondsToBeat(sec.End);
                     if (b0 >= end) break;
                     double rel = maxEnergy > 0 ? sec.Energy / maxEnergy : 0.5;
-                    var bars = downbeats.Where(b => b >= b0 - 0.01 && b < b1 - 0.01 && !InBuild(b)).ToList();
-                    if (rel < 0.45)
+                    // swings between a learned pose and its counterpart, as often as human lightshows key the
+                    // environment's turns in this class (quiet parts at most every other beat), further from home and
+                    // fanned wider with energy; each turn eases in to land on its beat
+                    int every = (g.RotationRate > 0 ? (int)Math.Pow(2, Math.Clamp(Math.Round(Math.Log2(1 / (g.RotationRate.Value * barBeats))), 0, 3)) : 1)
+                        * (rel >= 0.8 ? 1 : 2);
+                    var c = LightMusicProfile.ClassOf(rel);
+                    var beats = SwingBeats(b0, b1, prof[c].RotationGap, every);
+                    double dur = beats.Count >= 2 ? Math.Min(turn, beats[1] - beats[0]) : turn;
+                    // how far: the learned mean distance from the usual pose in this class (human lightshows swing about
+                    // as far in quiet parts as in loud ones; groups returning home between swings go twice as far),
+                    // else further with energy
+                    double share = prof[c].RotationReach is double rr ? Math.Clamp(rr * (g.HomeShare >= 0.5 ? 2 : 1), 0.1, 1) : 0.3 + 0.7 * rel;
+                    var (out1, out2) = p.Swing(share);
+                    // groups curated maps mostly leave at home (EDM's circle rotations) come back home between swings
+                    double[] seq = g.HomeShare >= 0.5 ? [out1, p.Home, out2, p.Home] : [out1, out2];
+                    double fan = Math.Abs(Angle(out1 - p.Home)) * 0.3 * rel;
+                    for (int k = 0; k < beats.Count; k++)
                     {
-                        // slow drift: a long eased turn to the nearest pose and back, every four bars
-                        for (int i = 0; i < bars.Count; i += 4)
-                            Rot(bars[i], (i / 4 % 2 == 0) != flip ? p.Near : p.Home, 0, 16);
-                        Extra(b0, q => q.Home, 4);
-                    }
-                    else
-                    {
-                        // swings on downbeats (as often as curated maps turn the group when loud, half as often
-                        // otherwise; every bar / every other bar when unknown) between a learned pose and its
-                        // counterpart, further from home and fanned wider with energy
-                        int every = (g.RotationRate > 0 ? (int)Math.Pow(2, Math.Clamp(Math.Round(Math.Log2(1 / (g.RotationRate.Value * barBeats))), 0, 3)) : 1)
-                            * (rel >= 0.8 ? 1 : 2);
-                        var (out1, out2) = p.Swing(0.3 + 0.7 * rel);
-                        // groups curated maps mostly leave at home (EDM's circle rotations) come back home between swings
-                        double[] seq = g.HomeShare >= 0.5 ? [out1, p.Home, out2, p.Home] : [out1, out2];
-                        double fan = Math.Abs(Angle(out1 - p.Home)) * 0.3 * rel;
-                        for (int i = 0; i < bars.Count; i += every)
-                        {
-                            int k = i / every;
-                            Rot(bars[i], seq[(k + (flip ? seq.Length / 2 : 0)) % seq.Length], fan, turn, 0.5);
-                            if (k % 2 == 0)
-                                Extra(bars[i], q =>
-                                {
-                                    var (x1, x2) = q.Swing(0.3 + 0.7 * rel);
-                                    double[] xs = g.HomeShare >= 0.5 ? [x1, q.Home, x2, q.Home] : [x1, x2];
-                                    return xs[(k / 2 + (flip ? xs.Length / 2 : 0)) % xs.Length];
-                                }, turn, 0.5);
-                        }
+                        // the first swing of a section cannot ease in before it starts: it starts on its beat
+                        double at = beats[k] - dur >= b0 - 0.01 ? beats[k] - dur : beats[k], len = beats[k] - at > 0 ? beats[k] - at : dur;
+                        Rot(at, seq[(k + (flip ? seq.Length / 2 : 0)) % seq.Length], fan, len, 0.5);
+                        if (k % 2 == 0)
+                            Extra(at, q =>
+                            {
+                                var (x1, x2) = q.Swing(share);
+                                double[] xs = g.HomeShare >= 0.5 ? [x1, q.Home, x2, q.Home] : [x1, x2];
+                                return xs[(k / 2 + (flip ? xs.Length / 2 : 0)) % xs.Length];
+                            }, len, 0.5);
                     }
                 }
-            foreach (var bu in builds)
-            {
-                Rot(bu.Start, p.Home, 0, bu.Drop - bu.Start - 0.25); // gather at home over the build
-                Extra(bu.Start, q => q.Home, bu.Drop - bu.Start - 0.25);
-            }
             foreach (var d in drops)
             {
-                Rot(d, p.Wide, p.Reach * 0.5, 0.5, 0.25); // burst out to the widest pose on the drop
-                Extra(d, q => q.Wide, 0.5, 0.25);
+                Rot(d, p.Wide, p.Reach * 0.5, 1, 0.25); // burst out from the drop to the widest pose by the next beat
             }
             Rot(end - 2, p.Home, 0, 2); // settle home after the last note
             Extra(end - 2, q => q.Home, 2);
@@ -554,24 +588,28 @@ public static class GroupLightshow
                 double b0 = Math.Round(a.SecondsToBeat(sec.Start)), b1 = a.SecondsToBeat(sec.End);
                 if (b0 >= end) break;
                 double rel = maxEnergy > 0 ? sec.Energy / maxEnergy : 0.5;
-                if (rel < 0.45) { Move(b0, (x, _) => x.home, 0, 4); continue; }
-                // pump with the bars: out towards the far side on the downbeat, partly back on the next pump,
-                // as often as curated maps move the group (Rock Mixtape's back lasers every few bars, its eyes
-                // every bar; half as often below the loudest sections, every bar when unknown)
+                // how far: the learned mean distance from the usual pose in this class, else further with energy
+                // (quiet sections resting at home)
+                double? learnedReach = prof[LightMusicProfile.ClassOf(rel)].TranslationReach;
+                if (learnedReach == null && rel < 0.45) { Move(b0, (x, _) => x.home, 0, 4); continue; }
+                double reachT = learnedReach is double lr ? Math.Clamp(lr, 0.1, 0.7) : rel;
+                // pump: out towards the far side, partly back on the next pump, as often as human lightshows key the
+                // environment's moves in this class (falling back to the curated maps' move rate: Rock Mixtape's
+                // back lasers every few bars, its eyes every bar), each move easing in to land on its beat
                 int every = g.TranslationRate > 0
                     ? (int)Math.Pow(2, Math.Clamp(Math.Round(Math.Log2(1 / (g.TranslationRate.Value * barBeats))), 0, 3)) * (rel >= 0.8 ? 1 : 2)
                     : 1;
-                var bars = downbeats.Where(b => b >= b0 - 0.01 && b < b1 - 0.01 && !InBuild(b)).ToList();
-                for (int i = 0; i < bars.Count; i += every)
+                var pumps = SwingBeats(b0, b1, prof[LightMusicProfile.ClassOf(rel)].TranslationGap, every);
+                double dur = pumps.Count >= 2 ? Math.Min(push, pumps[1] - pumps[0]) : push;
+                for (int i = 0; i < pumps.Count; i++)
                 {
-                    double k = rel * (i / every % 2 == 0 ? 1 : 0.4);
-                    Move(bars[i], (x, ai) => x.home + (x.far - x.home) * k * (ai == 0 ? 1 : 0.5), 0.3 * rel, push, 0.25);
+                    double k = reachT * (i % 2 == 0 ? 1.4 : 0.6), at = pumps[i] - dur >= b0 - 0.01 ? pumps[i] - dur : pumps[i];
+                    if (at < start + 0.5) continue; // the rails settle home first
+                    Move(at, (x, ai) => x.home + (x.far - x.home) * k * (ai == 0 ? 1 : 0.5), 0.3 * rel, pumps[i] - at > 0 ? pumps[i] - at : dur, 0.25);
                 }
             }
-            foreach (var bu in builds)
-                Move(bu.Start, (x, _) => x.home + (x.near - x.home) * 0.5, 0, bu.Drop - bu.Start - 0.25); // pull in over the build
             foreach (var d in drops)
-                Move(d, (x, _) => x.far, 0.5, 0.5, 0.5); // and burst out on the drop
+                Move(d, (x, _) => x.far, 0.5, 1, 0.5); // and burst out from the drop
             Move(end - 2, (x, _) => x.home, 0, 2);
         }
 

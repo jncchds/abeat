@@ -377,8 +377,37 @@ Authoritative design notes. Keep in sync with the code after architectural chang
    pulse the back lasers, snares flash the centre, hats flicker the rings in loud sections (each
    light at most every quarter beat). Build-ups (`SongShape.BuildUps`: from the start of the section
    a drop ends, at most 16 beats, to the drop; drops are `SongShape.Drops`, shared with the drop pause)
-   spin the rings every bar, then beat, then half beat, with laser speeds rising 2 -> 8 and the back
-   lasers strobing; drops flash every light white (values 9-12), zoom the rings and switch the boost on for two bars.
+   pulse the back lasers through their second half (every beat, then half beat) with laser speeds rising 2 -> 8;
+   drops flash every light (white only where the environment's lightshows flash white on drops, `DropWhite` >= 0.5;
+   classic maps never do: the section colours), zoom the rings and switch the boost on for two bars.
+   **Music profile** (`LightMusicProfile`, `env.Lighting`, embedded `light-music-prior.json` from
+   `scripts/light_music_survey.py`): every light event of the game levels and curated maps the app holds (304 maps with an
+   analysed song, hardest Standard difficulty, maps with BPM changes skipped) is put in its song's context: section
+   class (`LightClass`: energy relative to the loudest section, quiet < 0.6, mid, loud >= 0.85; build-up = the 16 beats
+   before a drop, drop = its first bar; drops as `SongShape.Drops`) and place in the beat. Per environment and class
+   (medians over maps): colour events per beat, lit share, white share of lights switched on, strobe share (beats with a
+   light switched >= 4 times), colour swaps per light and bar, basic moves per beat, a moving group's keyframe gap and
+   reach (mean distance from its median keyframe / 90th-percentile distance), notes that get a light, and how lights
+   are switched (off / on / flash / fade / transition). Environments with < 3 analysed maps blend them
+   (weight n / (n + 3)) with their system's median (`_classic` / `_groups`), scaled by the environment's style measured
+   with every beat in one class on all its maps in the app and the BeatSaver survey cache (`work/env-survey`), against
+   the same measure of the system's environments; only GlassDesert (no Standard maps) falls back fully. What the survey
+   found and the lightshows now follow: classic maps keep lights lit ~45 % of the time, hitting with fades (31-36 % of
+   events), on (24-29 %) and off (21-27 %), almost never flash (stays lit), so hits fade (`HitsFade`); they use no white;
+   they spin / zoom the rings steadily (~every 2-4 beats in every class: `RingMoves`, a power of two near 1 / `MoveRate`,
+   every fourth a zoom, twice as often in a build-up's second half); they strobe 10-18 % of beats (`Strobes`: the
+   class's share of beats, busiest first by rhythm events and drum hits, centre light on / off every eighth beat);
+   they keep a light's colour for bars (kicks swap colour every bar, accents and build pulses keep the section's).
+   Group maps switch about a fifth of their lights on in white in every class (chases alternate section colour /
+   white, hats and high melody notes white where `UsesWhite`), swap the two colours 0.1-0.4 times per light and bar,
+   key moves that arrive on beats (61 % on a beat or downbeat), and swing about as far in quiet parts as in loud ones
+   (reach 0.40-0.45 in every class: no folding together over build-ups). Generated maps measured the same way
+   (`light_music_survey.py gen` / `compare`, all 338 reference songs, medians over environments, human / ours):
+   classic lit 0.40-0.52 / 0.38-0.66, strobe 0.12-0.18 / 0.12-0.18, white on drops 0 / 0 (before: lit 0.72-1.0,
+   strobe ~0, white on every drop); group white 0.21-0.28 / 0.12-0.26 (before 0.03-0.04), colour swaps 0.12-0.29 /
+   0.23-0.38 (before 0.55-1.27), moves per bar 9-21 / 13-22 outside drops. Still apart: group colour events per beat
+   ~1.5x human, and each moving group keys every ~8 beats, mostly on downbeats, where human maps move fewer groups
+   at a time every 1-2 beats.
    **Outro** (`SongShape.Outro`, all lightshows): from two beats after the last note the stage holds in the last
    section's colour (classic back lasers / rings at full level, the rest at 0.6; the group ambient wash full, other
    lit units half; basic light types full) at 0.8 x the music's energy (checked every two beats, >= 0.15 at the
@@ -443,16 +472,18 @@ buildings start lowered) and its mirror partner (the group that gets identical e
    move along their main axis between their learned poses (further rotation axes join every other swing
    between their own poses, and follow the builds and drops), mirror partners together (identical events)
    and neighbouring units in opposite phase: each starts at its home pose (most used angle / median
-   distance), quiet sections drift to the nearest pose and back over 16 beats, louder ones swing on
-   downbeats (as often as curated maps turn the group: a power of two of bars near 1 / (`RotationRate` x bar), doubled
-   below 0.8 energy; every bar / other bar when unknown) between the pose ~(0.3 + 0.7 x energy) of the way to the furthest one (within 135° of home)
-   and the pose mirroring it about home (or home; groups resting at home >= half the time go home between
-   swings), eased over the environment's `RotationEase`; rails
+   distance), then swings from each section's first downbeat every power of two of beats near the human keyframe gap
+   for the class (`RotationGap`; quiet at least two beats; fallback: a power of two of bars near 1 / (`RotationRate` x bar),
+   doubled below 0.8 energy), no more often than all moving groups' keyframe channels / the class's `MoveRate` allow,
+   each turn easing in over min(`RotationEase`, step) to arrive on its beat (a section's first starts on it), between the
+   pose at the learned reach (`RotationReach`, doubled for groups resting at home; fallback 0.3 + 0.7 x energy) of the
+   way to the furthest one (within 135° of home) and the pose mirroring it about home (or home; groups resting at home
+   >= half the time go home between swings); rails
    move on every axis mappers use (Lattice's cube clusters sit out, down and forward: home on all axes),
-   pumping on downbeats (a power of two of bars near 1 / (`TranslationRate` x bar), doubled below 0.8 energy; every bar
-   when unknown) towards the far percentile over `TranslationEase` (other axes at half size); over a
-   build-up rotations gather home and rails pull towards the near side, while the chases speed up and the ambient
-   strobes to white, and on the drop everything flashes white and bursts out to the widest pose;
+   pumping the same way (`TranslationGap`, `TranslationReach` x 1.4 / 0.6 alternately, other axes at half size; fallback
+   the old bar pumps, quiet sections home) towards the far percentile over `TranslationEase`; over a build-up the
+   chases speed up (2, then 1 beat) and the ambient rises to white, strobing over its last quarter, and on the drop
+   everything flashes (white where `DropWhite`) and the main axis bursts out to the widest pose by the next beat;
    after the last note every moving group settles home. Rails with a learned intro pose start there and hold it until the
    song first opens up (its first section at >= 0.45 of the peak energy, or the first drop), then rise home over two beats. With two or more rotating
    groups the most often turned one traces the melody, no more often than half a beat / `RotationRate` (onset brightness within the song's 10th-90th percentile -> turn from home towards the

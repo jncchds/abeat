@@ -62,9 +62,12 @@ public sealed record EnvironmentCharacter(double Drive, double Intensity, double
 public sealed record EnvironmentInfo(string Id, string Name, LightingSystem System, EnvironmentCharacter Character,
     IReadOnlySet<int> BasicTypes, IReadOnlyList<LightGroupInfo> Groups, int SurveyMaps, IReadOnlyDictionary<int, int[]> BasicValues,
     double? RotationEase = null, double? TranslationEase = null, IReadOnlyList<BasicLightInfo>? BasicLights = null,
-    IReadOnlyList<StepTypeInfo>? Steps = null, bool Suggested = true)
+    IReadOnlyList<StepTypeInfo>? Steps = null, bool Suggested = true, LightMusicProfile? Music = null)
 {
     public bool Has(int basicType) => BasicTypes.Contains(basicType);
+
+    /// <summary>How human lightshows in this environment follow the music (<see cref="LightMusicProfile"/>).</summary>
+    public LightMusicProfile Lighting => Music ?? LightMusicProfile.For(Id, System);
 
     public (int Lo, int Hi) ValueRange(int basicType) =>
         BasicValues.TryGetValue(basicType, out var v) && v.Length >= 2 ? (v[0], v[1]) : (0, 1);
@@ -186,7 +189,7 @@ public static class EnvironmentCatalog
                     .OrderBy(x => x.Type).ToList()
                 : [];
             list.Add(new EnvironmentInfo(id, name, sys, c, basic, groups, p?.Maps ?? 0, values, p?.RotationEase, p?.TranslationEase, basicLights, steps,
-                !FewMaps.Contains(id)));
+                !FewMaps.Contains(id), LightMusicProfile.For(id, sys)));
         }
         return list;
     }

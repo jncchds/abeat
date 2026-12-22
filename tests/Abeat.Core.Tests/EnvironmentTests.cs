@@ -106,14 +106,16 @@ public class EnvironmentTests
     [Fact]
     public void TheBusiestRoleGoesToTheGroupMappersSwitchOnMostOften()
     {
-        // The Second: the group mappers switch on most often carries one hand's notes in full (the runway
-        // lasers 2/3 in BeatSaver maps; the game's own levels make the back lasers busier: 0 left, 1 right)
+        // The Second: the group mappers switch on most often carries one hand's notes (the runway lasers 2/3 in
+        // BeatSaver maps; the game's own levels make the back lasers busier: 0 left, 1 right), about as many of them
+        // as human lightshows light (most, not all)
         var env = EnvironmentCatalog.Find("TheSecond")!;
         var top = env.Groups.Where(g => g.Color >= 0.3).MaxBy(g => g.Rate)!;
         var d = Gen(Drummed(), "TheSecond").Difficulties[0].Map;
         var beats = d.GroupLights.Where(x => x.Group == top.Id).Select(x => Math.Round(x.Beat, 4)).ToHashSet();
         Assert.Contains(new[] { Hand.Left, Hand.Right }, hand =>
-            d.Notes.Where(n => n.Hand == hand).Select(n => Math.Round(n.Beat, 4)).ToList() is { Count: > 0 } notes && notes.All(beats.Contains));
+            d.Notes.Where(n => n.Hand == hand).Select(n => Math.Round(n.Beat, 4)).ToList() is { Count: > 0 } notes
+                && notes.Count(beats.Contains) >= 0.7 * notes.Count);
     }
 
     [Fact]
@@ -233,22 +235,32 @@ public class EnvironmentTests
     }
 
     [Fact]
-    public void DropsFlashWhiteAndFoldOpen()
+    public void DropsFlashAsTheEnvironmentsLightshowsDo()
     {
         var a = Drummed();
         var drops = SongShape.Drops(a).Select(t => Math.Round(a.SecondsToBeat(t))).ToList();
         Assert.Equal([100.0], drops);
         Assert.Single(SongShape.BuildUps(a, SongShape.Drops(a)));
 
+        // classic lightshows never flash white on drops (human maps: no white at all): every light flashes in the
+        // section colours, with the boost
         var classic = Gen(a, "DefaultEnvironment").Difficulties[0].Map;
-        Assert.Contains(classic.Lights, l => l.Beat == 100 && l.Value == LightValue.WhiteFlash);
+        Assert.Equal(0, EnvironmentCatalog.Find("DefaultEnvironment")!.Lighting.DropWhite);
+        Assert.Equal(5, classic.Lights.Count(l => l.Beat == 100 && l.Type <= 4 && l.Value is LightValue.RedFlash or LightValue.BlueFlash));
+        Assert.DoesNotContain(classic.Lights, l => l.Value is >= LightValue.WhiteOn and <= LightValue.WhiteTransition && l.Type <= 4);
         Assert.Contains(classic.Boosts, b => b.Beat == 100 && b.On);
-        // the build-up spins the rings faster towards the drop
-        var spins = classic.Lights.Where(l => l.Type == 8 && l.Beat is >= 84 and < 100).Select(l => l.Beat).ToList();
-        Assert.True(spins.Count >= 6);
+        // the rings keep spinning through the build-up, more often in its second half
+        var spins = classic.Lights.Where(l => l.Type is 8 or 9 && l.Beat is >= 84 and < 100).Select(l => l.Beat).ToList();
+        Assert.True(spins.Count(b => b >= 92) > spins.Count(b => b < 92), string.Join(", ", spins));
 
+        // Imagine Dragons 2's maps flash white on drops, Weave's keep their colours
+        Assert.True(EnvironmentCatalog.Find("Dragons2Environment")!.Lighting.DropWhite >= 0.5);
+        var dragons = Gen(a, "Dragons2Environment").Difficulties[0].Map;
+        Assert.Contains(dragons.GroupLights, g => g.Beat == 100 && g.Boxes[0].Events[0].Color == 2);
+        Assert.True(EnvironmentCatalog.Find("WeaveEnvironment")!.Lighting.DropWhite < 0.5);
         var weave = Gen(a, "WeaveEnvironment").Difficulties[0].Map;
-        Assert.Contains(weave.GroupLights, g => g.Beat == 100 && g.Boxes[0].Events[0].Color == 2);
+        Assert.Contains(weave.GroupLights, g => g.Beat == 100);
+        Assert.DoesNotContain(weave.GroupLights, g => g.Beat == 100 && g.Boxes[0].Events[0].Color == 2 && g.Boxes[0].Events[0].Brightness > 1);
     }
 
     [Fact]
